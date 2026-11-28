@@ -25,6 +25,14 @@ export class McpUserConfig {
       .filter(Boolean);
   }
 
+  get oauthClientId(): string | undefined {
+    return this.allowedClients[0];
+  }
+
+  get appOrigin(): string {
+    return new URL(process.env.PUBLIC_APP_ORIGIN?.trim() || this.resourceUrl).origin;
+  }
+
   get allowedOrigins(): Set<string> {
     return new Set([
       new URL(this.resourceUrl).origin,

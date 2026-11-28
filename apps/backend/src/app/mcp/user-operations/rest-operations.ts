@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { readPermissionList } from '../../auth/auth-permission-input';
+import { AuthorizationPolicyService } from '../../authorization/authorization-policy.service';
 import { CalendarService } from '../../calendar/calendar.service';
 import { ICalEventClass, ICalEventTransparency } from 'ical-generator';
 import { buildCalendar, buildPublicEventUrl, mapEventToCalendarEntry } from '../../calendar/calendar-ical.builder';
@@ -49,6 +51,7 @@ export class UserMcpRestOperations {
     private readonly pdfs: CertificatePdfVerificationService,
     private readonly uploads: McpReadUploads,
     private readonly limits: RateLimitService,
+    private readonly authorization: AuthorizationPolicyService,
   ) {}
 
   async execute(
@@ -106,6 +109,10 @@ export class UserMcpRestOperations {
                 ttlSeconds: 3600,
               }),
             };
+          }
+          case 'evaluateCurrentUserPermissions': {
+            const permissions = readPermissionList(args['permissions']);
+            return { permissions: await this.authorization.evaluatePermissions(requireUser(), permissions) };
           }
           case 'currentUserPrivacySettings':
             return this.privacy.getUserPrivacySettings(requireUser().sub as string);

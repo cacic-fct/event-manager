@@ -84,6 +84,7 @@ export const USER_MCP_LABELS: Readonly<Record<string, string>> = {
   requestPublicCertificatePreview: 'Solicitar prévia de certificado público',
   downloadPublicEventCalendar: 'Baixar calendário de evento público',
   downloadCurrentUserCalendar: 'Baixar meu calendário',
+  evaluateCurrentUserPermissions: 'Consultar minhas permissões efetivas',
   currentUserPrivacySettings: 'Consultar minhas preferências de privacidade',
   downloadCurrentUserReceipt: 'Baixar meu comprovante de inscrição',
   downloadTicketPurchaseReceipt: 'Baixar meu comprovante de compra',

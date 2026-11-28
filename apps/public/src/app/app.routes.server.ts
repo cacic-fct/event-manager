@@ -243,6 +243,10 @@ const routes: ServerRoute[] = [
     renderMode: RenderMode.Client,
   },
   {
+    path: 'preferences/mcp',
+    renderMode: RenderMode.Client,
+  },
+  {
     path: 'preferences/service-worker',
     renderMode: RenderMode.Client,
   },

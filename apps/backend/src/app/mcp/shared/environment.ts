@@ -62,11 +62,15 @@ function validate(config: Record<string, unknown>, errors: string[], surface: st
     String(config['KEYCLOAK_M2M_CLIENT_ID'] ?? ''),
   ]);
   if (
-    clients.length === 0 ||
-    clients.length > 20 ||
+    (surface === 'admin' && clients.length === 0) ||
+    clients.length > (surface === 'user' ? 1 : 20) ||
     clients.some((client) => reserved.has(client) || !/^[a-zA-Z0-9._:-]{1,200}$/.test(client))
   ) {
-    errors.push('MCP_ADMIN_ALLOWED_CLIENTS must list 1 to 20 dedicated, manually registered OAuth client IDs.');
+    errors.push(
+      surface === 'user'
+        ? 'MCP_ADMIN_ALLOWED_CLIENTS must be empty or contain one dedicated OAuth client ID.'
+        : 'MCP_ADMIN_ALLOWED_CLIENTS must list 1 to 20 dedicated, manually registered OAuth client IDs.',
+    );
   }
   for (const key of ['MCP_ADMIN_ALLOWED_ORIGINS', 'MCP_ADMIN_WEB_ORIGINS', 'MCP_ADMIN_APP_ORIGIN']) {
     const origins = key === 'MCP_ADMIN_APP_ORIGIN' ? [String(config[key] ?? '')] : String(config[key] ?? '').split(',');
@@ -87,7 +91,11 @@ function validate(config: Record<string, unknown>, errors: string[], surface: st
       }
     }
   }
-  if (config['NODE_ENV'] === 'production' && !String(config['KEYCLOAK_REALM_URL'] ?? '').startsWith('https://')) {
+  if (
+    (surface === 'admin' || clients.length) &&
+    config['NODE_ENV'] === 'production' &&
+    !String(config['KEYCLOAK_REALM_URL'] ?? '').startsWith('https://')
+  ) {
     errors.push('MCP requires an HTTPS Keycloak issuer in production.');
   }
 }

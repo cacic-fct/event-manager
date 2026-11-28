@@ -27,6 +27,15 @@ function read(
 
 export const USER_MCP_REST_OPERATIONS = [
   read(
+    'evaluateCurrentUserPermissions',
+    'USER',
+    20,
+    60,
+    'Verifica concessões efetivas da conta em lotes pequenos para orientar a escolha de ferramentas.',
+    'auth/auth.controller.ts',
+    z.strictObject({ permissions: z.array(z.string().max(200)).max(100) }),
+  ),
+  read(
     'downloadPublicEventCalendar',
     'PUBLIC',
     15,

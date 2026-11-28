@@ -49,6 +49,7 @@ function setup() {
   );
   const pdfs = { verifyPdf: jest.fn() };
   const uploads = { consume: jest.fn() };
+  const authorization = { evaluatePermissions: jest.fn(async () => ['Event.Read']) };
   const rest = new UserMcpRestOperations(
     { resourceUrl: 'https://example.test/api/mcp/user' } as never,
     prisma as never,
@@ -67,11 +68,39 @@ function setup() {
     pdfs as never,
     uploads as never,
     { assertAllowed: async () => undefined } as never,
+    authorization as never,
   );
-  return { rest, user, prisma, currentUser, receipts, purchases, forms, pdfs, uploads, stream };
+  return { rest, user, prisma, currentUser, receipts, purchases, forms, pdfs, uploads, stream, authorization };
 }
 
 describe('user MCP REST owning policies', () => {
+  it('evaluates a bounded set of permissions for the authenticated account only', async () => {
+    const { rest, user, authorization } = setup();
+    const source = {} as never;
+    const input = { permissions: [' Event.Read ', 'Event.Read', ''] };
+    await expect(rest.execute('evaluateCurrentUserPermissions', input, source, 'owner')).rejects.toThrow();
+    await expect(
+      rest.execute('evaluateCurrentUserPermissions', { ...input, userId: 'other' }, source, 'owner', user),
+    ).rejects.toThrow();
+    await expect(
+      rest.execute(
+        'evaluateCurrentUserPermissions',
+        { permissions: Array(101).fill('Event.Read') },
+        source,
+        'owner',
+        user,
+      ),
+    ).rejects.toThrow();
+    expect(authorization.evaluatePermissions).not.toHaveBeenCalled();
+
+    await expect(rest.execute('evaluateCurrentUserPermissions', input, source, 'owner', user)).resolves.toEqual({
+      permissions: ['Event.Read'],
+    });
+    expect(authorization.evaluatePermissions).toHaveBeenCalledWith(expect.objectContaining({ sub: user.sub }), [
+      'Event.Read',
+    ]);
+  });
+
   it('cancels certificate archive streaming when the MCP response closes', async () => {
     const { rest, user, currentUser, stream } = setup();
     const response = new EventEmitter();

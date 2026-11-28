@@ -12,12 +12,13 @@ import type { AuthenticatedRequest } from '../../auth/authenticated-request';
 import { KeycloakAuthService } from '../../auth/keycloak-auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
-import { authenticateMcpResource, setMcpOAuthChallenge } from '../shared/oauth-resource';
+import { authenticateMcpResource, readMcpBearer, setMcpOAuthChallenge } from '../shared/oauth-resource';
 import { assertMcpAccountEligible, withoutMcpBearer } from '../shared/principal';
 import { mcpOperationRatePolicy } from '../shared/operation-rate-policy';
 import { McpUserConfig, MCP_USER_READ_SCOPE } from './config';
 import { USER_MCP_OPERATIONS } from './catalog';
 import { USER_MCP_REST_OPERATIONS } from './rest-catalog';
+import { MCP_CONNECTION_KEY_PREFIX, McpUserConnectionKeys } from './connection-keys';
 import { parseUserMcpEnvelope } from './envelope';
 
 export const MCP_USER_AUTH_POLICY = mcpOperationRatePolicy('user', 'authenticate', 120, 60);
@@ -31,6 +32,7 @@ export class McpUserAuthGuard implements CanActivate {
     private readonly auth: KeycloakAuthService,
     private readonly prisma: PrismaService,
     private readonly limits: RateLimitService,
+    private readonly connections: McpUserConnectionKeys,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -49,8 +51,11 @@ export class McpUserAuthGuard implements CanActivate {
     // Cookies and request.user from other surfaces never authenticate this MCP resource.
     request.user = undefined;
     if (request.headers.authorization !== undefined) {
-      setMcpOAuthChallenge(response, this.config.metadataUrl, MCP_USER_READ_SCOPE);
-      const user = await authenticateMcpResource(request, this.config, this.auth);
+      this.setChallenge(response);
+      const token = readMcpBearer(request, this.config);
+      const user = token.startsWith(MCP_CONNECTION_KEY_PREFIX)
+        ? await this.connections.authenticate(token)
+        : await this.authenticateOAuth(request);
       if (!user.oidcScopeSet.has(MCP_USER_READ_SCOPE)) {
         setMcpOAuthChallenge(response, this.config.metadataUrl, MCP_USER_READ_SCOPE, 'insufficient_scope');
         throw new ForbiddenException('Escopo OAuth insuficiente para consultas pessoais.');
@@ -63,8 +68,8 @@ export class McpUserAuthGuard implements CanActivate {
       (item) => item.field === envelope.tool,
     );
     if (operation?.access === 'USER' && !request.user) {
-      setMcpOAuthChallenge(response, this.config.metadataUrl, MCP_USER_READ_SCOPE);
-      throw new UnauthorizedException('Autenticação OAuth necessária para consultas pessoais.');
+      this.setChallenge(response);
+      throw new UnauthorizedException('Conecte sua conta para fazer consultas pessoais.');
     }
     await this.limits.assertAllowed({ policy: MCP_USER_PROTOCOL_POLICY, request, response });
     if (operation || envelope.tool === 'read_user_result') {
@@ -77,5 +82,18 @@ export class McpUserAuthGuard implements CanActivate {
       });
     }
     return true;
+  }
+
+  private authenticateOAuth(request: AuthenticatedRequest) {
+    if (!this.config.oauthClientId) throw new UnauthorizedException('Use uma chave de acesso criada no aplicativo.');
+    return authenticateMcpResource(request, this.config, this.auth);
+  }
+
+  private setChallenge(response: Response): void {
+    if (this.config.oauthClientId) {
+      setMcpOAuthChallenge(response, this.config.metadataUrl, MCP_USER_READ_SCOPE);
+    } else {
+      response.setHeader('WWW-Authenticate', 'Bearer');
+    }
   }
 }

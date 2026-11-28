@@ -20,13 +20,19 @@ describe('user MCP environment and local OAuth setup', () => {
     expect(errors).toEqual([]);
   });
 
+  it('enables self-service keys without a dedicated Keycloak client', () => {
+    const errors: string[] = [];
+    validateMcpResourceEnvironment({ ...valid, MCP_USER_ALLOWED_CLIENTS: '' }, errors, 'user');
+    expect(errors).toEqual([]);
+  });
+
   it.each([
     { MCP_USER_RESOURCE_URL: 'https://events.example.test/api/mcp/admin' },
     { MCP_USER_RESOURCE_URL: 'https://user:password@events.example.test/api/mcp/user' },
     { MCP_USER_RESOURCE_URL: 'http://events.example.test/api/mcp/user' },
     { MCP_USER_ALLOWED_ORIGINS: 'https://*.example.test' },
     { MCP_USER_ALLOWED_CLIENTS: 'cacic-event-manager' },
-    { MCP_USER_ALLOWED_CLIENTS: '' },
+    { MCP_USER_ALLOWED_CLIENTS: 'first,second' },
     { MCP_USER_ENABLED: 'yes' },
   ])('rejects insecure or incompatible user configuration: %j', (change) => {
     const errors: string[] = [];
@@ -62,6 +68,7 @@ describe('user MCP environment and local OAuth setup', () => {
         optionalClientScopes: string[];
       }[];
       clientScopes: Scope[];
+      clientScopeMappings: Record<string, { client: string; roles: string[] }[]>;
     };
     const client = realm.clients.find((entry) => entry.clientId === 'cacic-event-manager-user-mcp-dev');
     expect(client?.publicClient).toBe(true);
@@ -69,6 +76,12 @@ describe('user MCP environment and local OAuth setup', () => {
     expect(client?.attributes['pkce.code.challenge.method']).toBe('S256');
     expect(client?.optionalClientScopes).toEqual(['mcp:user:read']);
     expect(client?.defaultClientScopes).toEqual(['mcp-user-identity']);
+    expect(realm.clientScopeMappings['cacic-event-manager'].find((entry) => entry.client === client?.clientId)).toEqual(
+      {
+        client: client?.clientId,
+        roles: ['access'],
+      },
+    );
     const scope = realm.clientScopes.find((entry) => entry.name === 'mcp:user:read');
     expect(scope?.protocolMappers.map((entry) => entry.config['included.custom.audience'])).toEqual([
       'http://localhost:3000/api/mcp/user',

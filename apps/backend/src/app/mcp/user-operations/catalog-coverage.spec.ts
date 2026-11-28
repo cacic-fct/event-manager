@@ -1,3 +1,4 @@
+import { USER_MCP_ADMINISTRATIVE_QUERIES } from './graphql-coverage';
 import { USER_MCP_HTTP_READ_EQUIVALENTS, USER_MCP_HTTP_READ_EXCLUSIONS } from './rest-coverage';
 import { USER_MCP_LABELS } from './labels';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -5,19 +6,6 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 import { USER_MCP_OPERATIONS } from './catalog';
 import { USER_MCP_REST_OPERATIONS } from './rest-catalog';
-
-const additionalUserFields = new Set([
-  'downloadCurrentUserCertificate',
-  'downloadCurrentUserEventSubscriberList',
-  'me',
-  'eventsByMajorEventId',
-  'editableEventMaterials',
-  'eventCollectorInformation',
-  'lecturerEventForms',
-  'lecturerEventFormResults',
-  'ticketTransfer',
-]);
-const administrativeFields = new Set(['currentUserAdminCalendarFeedSettings']);
 
 function decorators(node: ts.ClassDeclaration | ts.MethodDeclaration): string[] {
   return (ts.getDecorators(node) ?? []).map((item) => item.getText());
@@ -34,7 +22,8 @@ function fieldName(method: ts.MethodDeclaration, expression: ts.CallExpression):
 
 describe('user MCP operation inventory', () => {
   it('covers every public operation and every user read in the backend source', () => {
-    const required = new Set<string>();
+    const queries = new Set<string>();
+    const publicOperations = new Set<string>();
     const inspect = (directory: string) => {
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
         const path = resolve(directory, entry.name);
@@ -56,10 +45,8 @@ describe('user MCP operation inventory', () => {
                 const kind = expression.expression.getText();
                 if (!['Query', 'Mutation'].includes(kind)) continue;
                 const name = fieldName(method, expression);
-                const userRead =
-                  kind === 'Query' &&
-                  (/^(currentUser|my[A-Z]|public[A-Z])/.test(name) || additionalUserFields.has(name));
-                if ((methodPublic || userRead) && !administrativeFields.has(name)) required.add(name);
+                if (kind === 'Query') queries.add(name);
+                if (methodPublic) publicOperations.add(name);
               }
             }
           }
@@ -69,7 +56,13 @@ describe('user MCP operation inventory', () => {
       }
     };
     inspect(resolve(process.cwd(), 'src/app'));
-    expect([...required].sort()).toEqual(USER_MCP_OPERATIONS.map((item) => item.field).sort());
+    const catalogQueries = USER_MCP_OPERATIONS.filter((item) => item.kind === 'query').map((item) => item.field);
+    expect([...queries].sort()).toEqual([...catalogQueries, ...USER_MCP_ADMINISTRATIVE_QUERIES].sort());
+    expect([...publicOperations].sort()).toEqual(
+      USER_MCP_OPERATIONS.filter((item) => item.access === 'PUBLIC')
+        .map((item) => item.field)
+        .sort(),
+    );
   });
 
   it('requires an independent reviewed quota for every operation and excludes credentials from projections', () => {
@@ -91,7 +84,7 @@ describe('user MCP operation inventory', () => {
 });
 
 describe('user MCP HTTP read inventory', () => {
-  it('classifies every HTTP read and maps domain reads and live views to usable MCP operations', () => {
+  it('classifies every GET, SSE and POST handler and maps domain reads and live views to usable MCP operations', () => {
     const operations = new Set([...USER_MCP_OPERATIONS, ...USER_MCP_REST_OPERATIONS].map((item) => item.field));
     const found = new Set<string>();
     const inspect = (directory: string) => {
@@ -106,7 +99,7 @@ describe('user MCP HTTP read inventory', () => {
         for (const node of source.statements) {
           if (!ts.isClassDeclaration(node)) continue;
           for (const method of node.members) {
-            if (!ts.isMethodDeclaration(method) || !decorators(method).some((item) => /^@(Get|Sse)\(/.test(item)))
+            if (!ts.isMethodDeclaration(method) || !decorators(method).some((item) => /^@(Get|Sse|Post)\(/.test(item)))
               continue;
             const key = `${node.name?.text}.${method.name.getText()}`;
             found.add(key);

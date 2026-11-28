@@ -32,6 +32,11 @@ import { AuthService, ServiceWorkerService } from '@cacic-fct/shared-angular';
           <div matListItemLine>{{ serviceWorkerService.hasServiceWorker() ? 'Operacional' : 'Indisponível' }}</div>
         </a>
 
+        <a mat-list-item routerLink="/preferences/mcp">
+          <mat-icon matListItemIcon>extension</mat-icon>
+          <span matListItemTitle>Conectar assistente via MCP</span>
+        </a>
+
         @if (authService.isAuthenticated()) {
           <h2 matSubheader>Conta</h2>
 

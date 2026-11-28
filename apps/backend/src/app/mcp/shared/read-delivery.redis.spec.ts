@@ -1,3 +1,6 @@
+import { McpUserConnectionKeys } from '../user-operations/connection-keys';
+import type { McpUserConfig } from '../user-operations/config';
+import type { KeycloakAuthService } from '../../auth/keycloak-auth.service';
 import Redis from 'ioredis';
 import { createHash } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
@@ -25,6 +28,25 @@ describe('MCP response delivery and individual quotas with real Redis', () => {
   });
   afterAll(async () => {
     await redis.quit();
+  });
+
+  it('stores only a connection key digest, allows one per session, and caps expiration at session lifetime', async () => {
+    const config = { resourceUrl: 'https://events.example.test/api/mcp/user' } as McpUserConfig;
+    const sessionExpiresAt = Date.now() + 30_000;
+    const auth = { getSessionExpiration: async () => sessionExpiresAt } as KeycloakAuthService;
+    const connections = new McpUserConnectionKeys(redis, config, auth);
+    const outcomes = await Promise.allSettled([connections.create('same-session'), connections.create('same-session')]);
+    const issued = outcomes.filter((outcome) => outcome.status === 'fulfilled');
+    expect(issued).toHaveLength(1);
+    const { key, expiresAt } = issued[0].value;
+    const [stored] = await redis.keys('cacic:mcp:user-connection:*');
+    expect(await redis.get(stored)).not.toContain(key);
+    expect(await redis.ttl(stored)).toBeLessThanOrEqual(30);
+    expect(expiresAt).toBeLessThanOrEqual(sessionExpiresAt);
+    await connections.revoke('another-session');
+    expect(await connections.status('same-session')).toEqual({ expiresAt });
+    await connections.revoke('same-session');
+    expect(await connections.status('same-session')).toEqual({ expiresAt: null });
   });
 
   it('delivers exact UTF-8 response bytes in bounded chunks and verifies the complete hash', async () => {

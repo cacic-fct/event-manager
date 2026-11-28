@@ -104,7 +104,7 @@ describe('user MCP catalog against the actual Nest schema', () => {
       try {
         const server = await tools.create({ ip: '127.0.0.1' } as never, async () => ({ content: [] }));
         expect(server).toBeDefined();
-        expect(registration).toHaveBeenCalledTimes(100);
+        expect(registration).toHaveBeenCalledTimes(101);
       } finally {
         registration.mockRestore();
       }

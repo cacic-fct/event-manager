@@ -713,6 +713,10 @@
       {
         "client": "cacic-event-manager-mcp-dev",
         "roles": ["access", "super-admin"]
+      },
+      {
+        "client": "cacic-event-manager-user-mcp-dev",
+        "roles": ["access"]
       }
     ]
   },

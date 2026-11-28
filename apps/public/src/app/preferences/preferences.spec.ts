@@ -63,6 +63,12 @@ describe('Preferences', () => {
     expect(links).not.toContain('/about/service-worker');
   });
 
+  it('links to self-service MCP setup', () => {
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector('a[href="/preferences/mcp"]');
+    expect(link?.textContent).toContain('Conectar assistente via MCP');
+  });
+
   it('shows account actions only to logged in users', () => {
     authState.set(true);
 

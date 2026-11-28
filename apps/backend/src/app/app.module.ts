@@ -1,3 +1,5 @@
+import { McpUserConnectionController } from './mcp/user-operations/connection.controller';
+import { McpUserConnectionKeys } from './mcp/user-operations/connection-keys';
 import { CurrentUserCertificateArchiveService } from './current-user/certificates/certificate-archive.service';
 import { McpUserConfig } from './mcp/user-operations/config';
 import { McpUserAuthGuard } from './mcp/user-operations/auth.guard';
@@ -503,6 +505,7 @@ const schedulerProviders = useInMemoryTestInfra
   controllers: [
     McpUserTransportController,
     McpUserMetadataController,
+    McpUserConnectionController,
     McpAdminController,
     AdminMcpOperationsController,
     McpAdminArtifactController,
@@ -777,6 +780,7 @@ const schedulerProviders = useInMemoryTestInfra
     McpUserAuthGuard,
     UserMcpGraphqlBridge,
     UserMcpRestOperations,
+    McpUserConnectionKeys,
     McpUserToolServer,
     McpReadResults,
     McpReadUploads,
