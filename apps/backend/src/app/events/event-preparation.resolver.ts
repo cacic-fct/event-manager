@@ -1,3 +1,4 @@
+import { mcpReadExecution } from '../mcp/shared/read-context';
 import { normalizeInformation } from './event-preparation-text';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Args, Context, Mutation, Query, Resolver } from '@nestjs/graphql';
@@ -83,7 +84,9 @@ export class EventPreparationResolver {
     }
     const { event, review, editingBlocked } = lecturer
       ? await this.prisma.$transaction(async (tx) => ({
-          event: await lockPreparationEvent(tx, eventId),
+          event: mcpReadExecution()
+            ? await tx.event.findFirstOrThrow({ where: { id: eventId, deletedAt: null }, select: PREPARATION_SELECT })
+            : await lockPreparationEvent(tx, eventId),
           review: await tx.contentReview.findUnique({ where: { eventId } }),
           editingBlocked: await this.materialEditingBlocked(tx, lecturer.id),
         }))

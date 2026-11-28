@@ -1,3 +1,4 @@
+import { reviewWindow } from './shared/review-pagination';
 import type {
   McpAdminProposal,
   McpAdminProposalPage,
@@ -256,9 +257,11 @@ export class McpAdminProposalsService {
     return result;
   }
 
-  async list(user: AuthenticatedUser, page: number, id?: string): Promise<McpAdminProposalPage> {
+  async list(user: AuthenticatedUser, page: number, id?: string, from?: string): Promise<McpAdminProposalPage> {
+    const window = reviewWindow(page, from);
     const proposals = await this.prisma.mcpAdminProposal.findMany({
       where: {
+        ...window.where,
         ...(id ? { id } : {}),
         delegation: { is: { userId: mcpUserId(user) } },
         event: {
@@ -271,8 +274,8 @@ export class McpAdminProposalsService {
         },
       },
       include: PROPOSAL_INCLUDE,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip: page * 20,
+      orderBy: window.orderBy,
+      skip: window.skip,
       take: 21,
     });
     return {

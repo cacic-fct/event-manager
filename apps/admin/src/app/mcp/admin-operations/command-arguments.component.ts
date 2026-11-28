@@ -14,7 +14,7 @@ import { argumentDisplay, type CommandArgument } from './command-arguments';
     @for (field of visibleFields(); track field.key) {
       <section class="argument" [class.omitted]="!field.included">
         <div class="argument-heading">
-          @if (!field.required && !field.locked) {
+          @if (!field.required && !field.locked && !disabled() && finalValues() === null) {
             <mat-checkbox
               [checked]="field.included"
               [disabled]="disabled() || finalValues() !== null"
@@ -25,11 +25,17 @@ import { argumentDisplay, type CommandArgument } from './command-arguments';
             <h4>
               {{ field.label }}
               <span>{{
-                field.locked ? (field.children.length ? 'Contém destinos fixos' : 'Destino fixo') : 'Obrigatório'
+                field.locked
+                  ? field.children.length
+                    ? 'Contém destinos fixos'
+                    : 'Destino fixo'
+                  : field.required
+                    ? 'Obrigatório'
+                    : 'Opcional'
               }}</span>
             </h4>
           }
-          @if (!field.locked && !field.children.length) {
+          @if (!field.locked && !field.children.length && !disabled() && finalValues() === null) {
             <button
               mat-icon-button
               [attr.aria-label]="'Editar ' + field.label"

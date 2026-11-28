@@ -5,3 +5,12 @@
 - The admin GraphQL bridge runs with a request-bound internal principal and the admin read/apply context. Keep that context scoped to the admin bridge. Treat a user-facing operation's allowed arguments and result fields as its own contract.
 - Review sessions authenticate the human. The calling surface authorizes the proposed change and its targets. Bind signed previews to a purpose unique to the surface and workflow, plus the authenticated actor, proposal identity and reviewed values.
 - Run `bunx nx test backend --runInBand --testPathPatterns=mcp` and `bunx nx lint backend`. Run `bunx nx run backend:test-mcp-postgres` when changes touch command application or persistence boundaries.
+
+## User surface
+
+- `user-operations/` owns `/api/mcp/user`, its exact resource audience, `mcp:user:read`, client allowlist and explicit public/user operation catalogs. Anonymous requests may call public tools; authenticated personal tools never accept an arbitrary owner. Public tools select anonymous audience even with OAuth.
+- Reuse `shared/read-context.ts` for user read-only execution, internal request identity, database protection and side-effect-free current-user resolution. Never enter `adminMcpExecution` for a user tool. Reuse owning resolvers/services and the shared GraphQL preparation/transport helpers.
+- Every operation needs an explicit independent quota and rationale. Charge it before streaming the MCP response. Keep the source/schema/HTTP coverage tests current; session/credential/static/M2M/admin routes require an explicit classification rather than silent omission.
+- Do not return bearer credentials, raw claims or offline collector write credentials. Keep files and large responses bounded, short lived and identity bound. Rendering a public certificate preview is the existing public workflow, not permission for a domain write.
+- Shared PDF verification and certificate archive services serve both HTTP and MCP. Keep their concurrency, cancellation, ownership and resource limits intact. Run their owning regression suites when changing them.
+- Run `bunx nx run backend:test-mcp-read-delivery` for Redis delivery or quota changes, and the disposable PostgreSQL suite for shared read-only database changes. See [MCP pessoal](../../../../../docs/docs-backend/MCP%20pessoal.md) for setup and protocol behavior.

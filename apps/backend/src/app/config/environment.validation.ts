@@ -1,3 +1,4 @@
+import { validateMcpResourceEnvironment } from '../mcp/shared/environment';
 import { isIP } from 'node:net';
 import { validateMcpAdminEnvironment } from '../mcp/mcp-admin-environment';
 
@@ -74,6 +75,7 @@ export function validateBackendEnvironment(config: Environment): Environment {
 
   validateNovuConfiguration(config, errors);
   validateMcpAdminEnvironment(config, errors);
+  validateMcpResourceEnvironment(config, errors, 'user');
 
   validateCompleteGroup(config, S3_STORAGE_KEYS, errors);
   if (

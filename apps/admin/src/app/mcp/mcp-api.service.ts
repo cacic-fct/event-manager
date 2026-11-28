@@ -36,11 +36,11 @@ export class McpApi {
     );
   }
 
-  proposals(page: number, id: string | null): Promise<McpAdminProposalPage> {
+  proposals(page: number, id: string | null, from?: string): Promise<McpAdminProposalPage> {
     return firstValueFrom(
       this.http.get<McpAdminProposalPage>(`${this.base}/proposals`, {
         withCredentials: true,
-        params: { page, ...(id ? { id } : {}) },
+        params: { page, ...(id ? { id } : {}), ...(from ? { from } : {}) },
       }),
     );
   }

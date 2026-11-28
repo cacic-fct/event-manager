@@ -1,3 +1,4 @@
+import { userMcpReadExecution } from '../shared/read-context';
 import { lockMcpJobAttribution } from '../../audit-log/mcp-job-attribution';
 import { McpAdminAdvisoryLockService } from '../mcp-admin-advisory-lock.service';
 import { AdminMcpScopePolicy } from './scope-policy';
@@ -696,6 +697,31 @@ describe('administrative commands on disposable PostgreSQL', () => {
     expect(businessWrites).toBe(0);
     expect(await businessAuditCount(proposal.proposalId)).toBe(0);
     expect(await commandState(proposal.proposalId)).toBe('UNCERTAIN');
+  });
+
+  it('enforces the same database read-only boundary for user MCP without administrative context', async () => {
+    await userMcpReadExecution.run(
+      { request: {}, user, operation: 'currentUserEventMaterials', phase: 'read' },
+      async () => {
+        expect(adminMcpExecution.getStore()).toBeUndefined();
+        expect(await prisma.event.count({ where: { id: eventId } })).toBe(1);
+        await expect(
+          prisma.event.update({ where: { id: eventId }, data: { description: 'Forbidden user write' } }),
+        ).rejects.toThrow();
+        await expect(prisma.$queryRaw`SELECT id FROM events WHERE id = ${eventId}`).resolves.toEqual([{ id: eventId }]);
+        await expect(
+          prisma.$queryRaw`WITH changed AS (UPDATE events SET description = 'Forbidden user CTE' WHERE id = ${eventId} RETURNING id) SELECT * FROM changed`,
+        ).rejects.toThrow();
+        await expect(
+          prisma.$transaction(async (tx) => {
+            expect(userMcpReadExecution.getStore()?.readOnlyDatabase).toBe(true);
+            return tx.event.update({ where: { id: eventId }, data: { description: 'Forbidden user transaction' } });
+          }),
+        ).rejects.toThrow();
+        await expect(prisma.$queryRawUnsafe('COMMIT; BEGIN READ WRITE')).rejects.toThrow();
+      },
+    );
+    expect(await currentDescription()).toBe('Original description');
   });
 
   it('blocks raw and model mutations in read phase through the actual Prisma extension', async () => {

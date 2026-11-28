@@ -1,4 +1,4 @@
-import { trustedAdminMcpPrincipal } from '../mcp/admin-operations/execution-context';
+import { trustedMcpPrincipal } from '../mcp/shared/read-context';
 import { UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import { AUTH_SESSION_COOKIE_NAME } from './auth.constants';
@@ -14,7 +14,7 @@ export async function authenticateHttpRequest(
   request: AuthenticatedRequest,
   keycloakAuthService: Pick<KeycloakAuthService, 'authenticateAccessToken' | 'authenticateSession'>,
 ): Promise<AuthenticatedUser> {
-  const internalPrincipal = trustedAdminMcpPrincipal(request);
+  const internalPrincipal = trustedMcpPrincipal(request);
   if (internalPrincipal) {
     request.user = internalPrincipal;
     return internalPrincipal;

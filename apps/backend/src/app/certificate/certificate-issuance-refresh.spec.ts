@@ -55,30 +55,56 @@ describe('CertificateIssuanceRefresh', () => {
     expect(upsertCertificate).toHaveBeenCalledTimes(2);
   });
 
-  it('delivers pending notifications only after a refresh transaction commits', async () => {
-    const notifyCertificateAvailable = jest.fn().mockResolvedValue(undefined);
-    const certificate = { id: 'certificate-1' };
-    const prisma = transactionPrisma([{ configId: 'config-1' }]);
-    prisma.$transaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => {
-      const result = await callback(prisma);
-      expect(notifyCertificateAvailable).not.toHaveBeenCalled();
-      return result;
-    });
-    const refresh = new CertificateIssuanceRefresh(
-      prisma as never,
-      { normalizeRequiredId: jest.fn((_field: string, value: string) => value) } as never,
-      {
-        getConfigById: jest.fn().mockResolvedValue({ id: 'config-1' }),
-        resolveEligibleRecipients: jest.fn().mockResolvedValue([{ person: { id: 'person-1' } }]),
-      } as never,
-      jest.fn().mockResolvedValue({ certificate, shouldNotify: true }) as never,
-      { record: jest.fn(), resolveActor: jest.fn().mockResolvedValue(undefined) } as never,
-      notifyCertificateAvailable,
-    );
+  it.each(['profile refresh', 'people merge', 'folder rename'])(
+    'keeps issuance silent during %s',
+    async (operation) => {
+      const config = { id: 'config-1', issuedTo: 'ATTENDEE' };
+      const recipient = { person: { id: 'person-1' } };
+      const certificate = { id: 'certificate-1' };
+      const prisma = {
+        ...transactionPrisma([{ configId: config.id, personId: recipient.person.id }], []),
+        certificateConfig: { findMany: jest.fn().mockResolvedValue([config]) },
+      };
+      const upsertCertificate = jest.fn().mockResolvedValue({ certificate, shouldNotify: true });
+      const refresh = new CertificateIssuanceRefresh(
+        prisma as never,
+        { normalizeRequiredId: jest.fn((_field: string, value: string) => value) } as never,
+        {
+          getConfigById: jest.fn().mockResolvedValue(config),
+          resolveEligibleRecipients: jest.fn().mockResolvedValue([recipient]),
+        } as never,
+        upsertCertificate as never,
+        { resolveActor: jest.fn().mockResolvedValue(undefined) } as never,
+      );
 
-    await expect(refresh.refreshForPerson('person-1')).resolves.toEqual([certificate]);
-    expect(notifyCertificateAvailable).toHaveBeenCalledWith(certificate);
-  });
+      switch (operation) {
+        case 'profile refresh':
+          await expect(refresh.refreshForPerson(recipient.person.id)).resolves.toEqual([certificate]);
+          break;
+        case 'people merge':
+          await expect(refresh.refreshAfterPeopleMerge(recipient.person.id, 'source-person')).resolves.toEqual([
+            certificate,
+          ]);
+          break;
+        case 'folder rename':
+          await expect(
+            refresh.reissueFolder('folder-1', undefined, prisma as never, { notify: false }),
+          ).resolves.toEqual({
+            certificateCount: 1,
+            configCount: 1,
+          });
+          break;
+      }
+
+      expect(upsertCertificate).toHaveBeenCalledTimes(1);
+      expect(upsertCertificate).toHaveBeenCalledWith(
+        config,
+        recipient,
+        undefined,
+        expect.objectContaining({ notify: false, createNotifications: false }),
+      );
+    },
+  );
 
   it('audits every active source certificate deleted after a people merge', async () => {
     const sourceCertificate = { id: 'certificate-1', personId: 'source-person', deletedAt: null };

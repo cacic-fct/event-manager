@@ -1,0 +1,92 @@
+@switch (view()) {
+  @case ('event-access') {
+    <app-mcp-page [access]="true" />
+  }
+  @case ('operations-access') {
+    <app-admin-operations-page [access]="true" />
+  }
+  @case ('event') {
+    <app-mcp-page />
+  }
+  @case ('operation') {
+    @for (key of [detailKey()]; track key) {
+      <app-admin-operations-page />
+    }
+  }
+  @default {
+    <section class="inbox" aria-label="Fila de propostas">
+      <app-mcp-workspace
+        area="inbox"
+        [locked]="loading()"
+        (refresh)="load()"
+        description="Revise as propostas dos aplicativos, da mais antiga à mais recente.">
+        <h1>Propostas dos aplicativos</h1>
+      </app-mcp-workspace>
+      @if (loading()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Carregando propostas" />
+      }
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+        <button mat-button type="button" [disabled]="loading()" (click)="load()">Tentar novamente</button>
+      } @else if (result(); as queue) {
+        @if (settings(); as config) {
+          @if (!config.enabled || !config.proposalsEnabled) {
+            <p class="notice">
+              {{ config.enabled ? 'Somente consultas estão habilitadas.' : 'O acesso MCP está desativado.' }}
+            </p>
+          }
+        }
+        @if (queue.items.length) {
+          <ul class="records" aria-label="Propostas em ordem de envio">
+            @for (item of queue.items; track item.source + item.id) {
+              <li>
+                <a routerLink="/mcp" [queryParams]="item.source === 'events' ? { id: item.id } : { proposal: item.id }">
+                  <span class="record-icon">
+                    <mat-icon>{{
+                      item.source === 'events'
+                        ? 'event_note'
+                        : item.category === 'Esportes'
+                          ? 'sports_score'
+                          : 'assignment'
+                    }}</mat-icon>
+                  </span>
+                  <div class="identity">
+                    <strong>{{ item.title }}</strong>
+                    <span>{{ item.category }} por {{ clientName(item.clientId) }}</span>
+                  </div>
+                  <time [attr.datetime]="item.createdAt">{{ item.createdAt | date: 'dd/MM/yy, HH:mm' }}</time>
+                  <span
+                    class="status"
+                    [class.pending]="item.status === 'PENDING'"
+                    [class.problem]="item.status === 'UNCERTAIN'">
+                    {{ labels[item.status] }}
+                  </span>
+                  <mat-icon class="forward">chevron_right</mat-icon>
+                </a>
+              </li>
+            }
+          </ul>
+          <div class="queue-footer">
+            <app-review-queue-pagination
+              [page]="page()"
+              [hasNextPage]="queue.hasMore"
+              [disabled]="loading()"
+              (pageChange)="load($event)" />
+            @if (queue.canReviewBatch) {
+              <a mat-button routerLink="/mcp" [queryParams]="{ batch: 1 }">Revisar operações administrativas em lote</a>
+            }
+          </div>
+        } @else {
+          <div class="empty" role="status">
+            <mat-icon>inbox</mat-icon>
+            <h2>Nenhuma proposta por aqui</h2>
+            <p class="supporting">As propostas de eventos, esportes e administração aparecerão nesta fila.</p>
+            @if (page()) {
+              <button mat-button (click)="load(0)">Voltar ao início</button>
+            }
+          </div>
+        }
+      }
+    </section>
+  }
+}

@@ -1,3 +1,5 @@
+import { McpWorkspaceComponent } from './mcp-workspace.component';
+import { MatIconModule } from '@angular/material/icon';
 import { DatePipe } from '@angular/common';
 import {
   Component,
@@ -7,6 +9,7 @@ import {
   afterNextRender,
   effect,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
@@ -19,7 +22,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import type {
   McpAdminCapability,
   McpAdminDelegation,
@@ -53,6 +56,8 @@ const STATUS_LABELS: Record<McpProposalStatus, string> = {
   selector: 'app-mcp-page',
   imports: [
     DatePipe,
+    McpWorkspaceComponent,
+    MatIconModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatExpansionModule,
@@ -62,7 +67,6 @@ const STATUS_LABELS: Record<McpProposalStatus, string> = {
     MatSelectModule,
     ReviewTextComparisonComponent,
     ReviewQueuePaginationComponent,
-    RouterLink,
   ],
   templateUrl: './mcp-page.component.html',
   styleUrl: './mcp-page.component.scss',
@@ -82,6 +86,8 @@ export class McpPageComponent {
     initialValue: null,
   });
 
+  readonly creating = signal(false);
+  readonly access = input(false);
   readonly settings = signal<McpAdminSettings | null>(null);
   readonly delegations = signal<McpAdminDelegation[]>([]);
   readonly result = signal<McpAdminProposalPage>({ items: [], hasMore: false });
@@ -233,6 +239,12 @@ export class McpPageComponent {
     return !delegation.revokedAt && new Date(delegation.expiresAt).getTime() > Date.now();
   }
 
+  toggleCreation(): void {
+    const clients = this.settings()?.clients;
+    if (!this.creating() && clients?.length === 1) this.form.controls.clientId.setValue(clients[0].id);
+    this.creating.update((open) => !open);
+  }
+
   removeEvent(id: string): void {
     this.selectedEvents.update((events) => events.filter((event) => event.id !== id));
   }
@@ -281,6 +293,8 @@ export class McpPageComponent {
         maxProposals: fields.maxProposals,
       });
       this.selectedEvents.set([]);
+      this.creating.set(false);
+      this.form.reset();
       this.feedback.set('Autorização criada.');
       await this.load();
     } catch (error) {
@@ -309,6 +323,8 @@ export class McpPageComponent {
     if (
       this.busy() ||
       this.loading() ||
+      !this.settings()?.enabled ||
+      !this.settings()?.proposalsEnabled ||
       proposal.status !== 'PENDING' ||
       !proposal.canApprove ||
       proposal.baseUpdatedAt !== proposal.currentUpdatedAt ||

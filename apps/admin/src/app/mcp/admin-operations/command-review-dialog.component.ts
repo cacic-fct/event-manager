@@ -33,12 +33,12 @@ export interface CommandArgumentEditResult {
   template: `
     <h2 mat-dialog-title>Editar {{ field.label }}</h2>
     <mat-dialog-content>
-      <p>O valor será usado nesta revisão. A operação só será executada após sua confirmação na página.</p>
+      <p>Salve o ajuste para conferir o valor antes de aprovar a operação.</p>
       @if (field.value === null) {
         <mat-checkbox [checked]="keepNull()" (change)="keepNull.set($event.checked)">Manter sem valor</mat-checkbox>
       }
       @if (keepNull()) {
-        <p>Este campo continuará sem valor.</p>
+        <p>Desmarque a opção para preencher o campo.</p>
       } @else if (kind === 'resources') {
         <mat-form-field appearance="outline">
           <mat-label>Buscar {{ field.label }}</mat-label>

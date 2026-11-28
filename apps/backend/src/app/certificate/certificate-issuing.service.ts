@@ -80,7 +80,6 @@ export class CertificateIssuingService {
           ? this.upsertCertificateForRecipientResult(config, recipient, issuedById)
           : this.upsertCertificateForRecipientResult(config, recipient, issuedById, options),
       this.audit,
-      (certificate) => this.notifyCertificateAvailable(certificate),
     );
   }
 

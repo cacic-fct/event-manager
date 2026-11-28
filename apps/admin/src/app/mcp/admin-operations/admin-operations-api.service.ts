@@ -34,9 +34,12 @@ export class AdminOperationsApi {
   async revoke(id: string): Promise<void> {
     await firstValueFrom(this.http.post(`${this.base}/delegations/${encodeURIComponent(id)}/revoke`, {}, this.options));
   }
-  proposals(page: number): Promise<AdminMcpCommandPage> {
+  proposals(page: number, id?: string | null, from?: string): Promise<AdminMcpCommandPage> {
     return firstValueFrom(
-      this.http.get<AdminMcpCommandPage>(`${this.base}/proposals`, { withCredentials: true, params: { page } }),
+      this.http.get<AdminMcpCommandPage>(`${this.base}/proposals`, {
+        withCredentials: true,
+        params: { page, ...(id ? { id } : {}), ...(from ? { from } : {}) },
+      }),
     );
   }
   review(id: string, input: AdminMcpCommandReview): Promise<AdminMcpCommandPreview> {

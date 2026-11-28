@@ -20,7 +20,8 @@ import { AdminMcpScopePolicy, operationContexts } from './scope-policy';
 import { adminScopeSchema } from './schemas';
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
-export const MCP_FILE_CHUNK_BYTES = 48 * 1024;
+import { MCP_FILE_CHUNK_BYTES } from '../shared/file-limits';
+export { MCP_FILE_CHUNK_BYTES } from '../shared/file-limits';
 const UPLOAD_OPERATIONS: Readonly<Record<string, string>> = {
   uploadSportsTeamLogo: 'team-logo',
   uploadEventFormImage: 'form-image',

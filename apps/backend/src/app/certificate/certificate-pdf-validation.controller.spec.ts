@@ -11,6 +11,7 @@ import { PublicCertificateVerificationService } from './public-certificate-verif
 const extractId = jest.fn<(pdf: Buffer, signal?: AbortSignal) => Promise<string | null>>();
 jest.unstable_mockModule('./extract-certificate-pdf-id', () => ({ extractCertificatePdfId: extractId }));
 const { CertificatePdfValidationController } = await import('./certificate-pdf-validation.controller');
+const { CertificatePdfVerificationService } = await import('./certificate-pdf-verification.service');
 
 describe('certificate PDF verification over HTTP', () => {
   const id = '019cb4fe-76e3-7000-8000-8a75e6b8f1cb';
@@ -25,6 +26,7 @@ describe('certificate PDF verification over HTTP', () => {
     const module = await Test.createTestingModule({
       controllers: [CertificatePdfValidationController],
       providers: [
+        CertificatePdfVerificationService,
         { provide: TurnstileService, useValue: turnstile },
         { provide: PublicCertificateVerificationService, useValue: verification },
       ],

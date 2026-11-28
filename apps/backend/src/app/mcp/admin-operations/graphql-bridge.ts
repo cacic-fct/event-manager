@@ -10,7 +10,7 @@ import {
   prepareMcpGraphqlOperation,
   type PreparedMcpGraphqlOperation,
 } from '../shared/graphql-operation';
-import { withoutMcpBearer } from '../shared/principal';
+import { mcpGraphqlRequest } from '../shared/graphql-request';
 import { parseMcpOperationInput } from '../shared/schemas';
 import { McpAdminConfig } from '../mcp-admin.config';
 import { ADMIN_MCP_OPERATIONS, type AdminMcpOperation } from './catalog';
@@ -261,18 +261,8 @@ export class AdminMcpGraphqlBridge {
       throw new BadRequestException('Fase incompatível com a operação.');
     }
     const canonical = this.arguments(field, values);
-    const headers = { host: new URL(this.config.resourceUrl).host };
-    const safeUser = withoutMcpBearer(user);
-    const request = {
-      user: safeUser,
-      headers,
-      cookies: {},
-      method: 'POST',
-      ip: `mcp:${user.sub}`,
-      socket: { remoteAddress: '127.0.0.1' },
-      body: {},
-      get: (name: string) => (name.toLowerCase() === 'host' ? headers.host : undefined),
-    };
+    const request = mcpGraphqlRequest(this.config.resourceUrl, user);
+    const safeUser = request.user;
     const response = { setHeader: () => undefined, header: () => undefined, locals: {} };
     return adminMcpExecution.run({ ...execution, request, user: safeUser }, async () => {
       if (operation.rest) {
