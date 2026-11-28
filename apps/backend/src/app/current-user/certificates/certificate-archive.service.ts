@@ -15,7 +15,11 @@ export class CurrentUserCertificateArchiveService {
     private readonly downloadService: CertificateDownloadService,
   ) {}
 
-  async streamArchive(request: RequestWithUser, selectedIds?: string[]): Promise<StreamableFile> {
+  async streamArchive(
+    request: RequestWithUser,
+    selectedIds?: string[],
+    response = request.res,
+  ): Promise<StreamableFile> {
     const person = await this.currentUserContext.requireCurrentPerson({ req: request });
     const issuedBefore = new Date();
     if (selectedIds) {
@@ -38,11 +42,12 @@ export class CurrentUserCertificateArchiveService {
       yield firstCertificate;
       yield* certificates;
     }
+    if (response?.destroyed) throw new BadRequestException('Certificate archive request was interrupted.');
     const archive = await this.downloadService.createCertificatesArchive(person.name, archiveEntries(), issuedBefore);
-    const response = request.res;
     const cancel = () => archive.stream.destroy();
     response?.once('close', cancel);
     archive.stream.once('close', () => response?.off('close', cancel));
+    if (response?.destroyed) cancel();
 
     return new StreamableFile(archive.stream, {
       type: 'application/zip',

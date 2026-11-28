@@ -1,21 +1,22 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { EMPTY } from 'rxjs';
+import { Subject } from 'rxjs';
 import { EventApiService } from '../graphql/event-api.service';
 import { RealtimeApiService } from '../graphql/realtime-api.service';
 import { AdminOperationsApi } from './admin-operations/admin-operations-api.service';
-import { operationSettings } from './admin-operations/admin-operations.fixtures';
+import { operationSettings, sportsCommand } from './admin-operations/admin-operations.fixtures';
 import { McpApi } from './mcp-api.service';
 import { McpInboxComponent } from './mcp-inbox.component';
 
 describe('MCP review navigation', () => {
-  it('resolves both proposal links, switches access scopes, and returns to the oldest-first inbox', async () => {
+  async function setup(url: string) {
     const common = {
       settings: vi.fn().mockResolvedValue(operationSettings),
       delegations: vi.fn().mockResolvedValue([]),
     };
     const page = { items: [], hasMore: false };
+    const invalidations = new Subject<void>();
     const events = { ...common, proposals: vi.fn().mockResolvedValue(page) };
     const operations = {
       ...common,
@@ -31,11 +32,16 @@ describe('MCP review navigation', () => {
         { provide: EventApiService, useValue: {} },
         { provide: McpApi, useValue: events },
         { provide: AdminOperationsApi, useValue: operations },
-        { provide: RealtimeApiService, useValue: { watchMcpReviews: () => EMPTY } },
+        { provide: RealtimeApiService, useValue: { watchMcpReviews: () => invalidations } },
       ],
     });
-    const harness = await RouterTestingHarness.create('/mcp/operations?proposal=first');
+    const harness = await RouterTestingHarness.create(url);
     await harness.fixture.whenStable();
+    return { harness, events, operations, invalidations };
+  }
+
+  it('resolves both proposal links, switches access scopes, and returns to the oldest-first inbox', async () => {
+    const { harness, events, operations } = await setup('/mcp/operations?proposal=first');
     expect(operations.proposals).toHaveBeenLastCalledWith(0, 'first', undefined);
     await harness.navigateByUrl('/mcp/operations?proposal=second');
     await harness.fixture.whenStable();
@@ -53,5 +59,35 @@ describe('MCP review navigation', () => {
     await harness.fixture.whenStable();
     expect(events.proposals).toHaveBeenLastCalledWith(0, null, 'oldest');
     expect(operations.proposals).toHaveBeenLastCalledWith(0, null, 'oldest');
+  });
+
+  it('finishes pagination before applying a realtime invalidation to the new page', async () => {
+    const { harness, operations, invalidations } = await setup('/mcp');
+    const component: McpInboxComponent = harness.routeDebugElement?.componentInstance;
+    const command = sportsCommand();
+    operations.proposals.mockResolvedValueOnce({ items: [command], hasMore: true });
+    await component.load(0);
+    let finishPage!: (page: { items: ReturnType<typeof sportsCommand>[]; hasMore: boolean }) => void;
+    operations.proposals.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishPage = resolve;
+        }),
+    );
+    const cursor = `${command.createdAt}/${command.id}`;
+    const nextPage = component.load(1);
+    vi.useFakeTimers();
+    try {
+      invalidations.next();
+      await vi.advanceTimersByTimeAsync(250);
+      expect(operations.proposals.mock.calls.map(([, , position]) => position)).toEqual(['oldest', 'oldest', cursor]);
+      finishPage({ items: [{ ...command, id: 'next' }], hasMore: false });
+      await nextPage;
+      expect(component.page()).toBe(1);
+      expect(operations.proposals).toHaveBeenCalledTimes(4);
+      expect(operations.proposals).toHaveBeenLastCalledWith(0, null, cursor);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

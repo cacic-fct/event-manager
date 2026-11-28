@@ -163,6 +163,10 @@ export class McpPageComponent {
         return;
       }
       this.settings.set(settings);
+      const capabilities = this.form.controls.capabilities;
+      if (!settings.proposalsEnabled && capabilities.value.some((value) => this.isProposalCapability(value))) {
+        capabilities.setValue(capabilities.value.filter((value) => !this.isProposalCapability(value)));
+      }
       this.delegations.set(delegations);
       this.result.set(result);
       this.page.set(page);
@@ -296,6 +300,7 @@ export class McpPageComponent {
       this.creating.set(false);
       this.form.reset();
       this.feedback.set('Autorização criada.');
+      afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector });
       await this.load();
     } catch (error) {
       this.showError(error, 'Não foi possível criar a autorização. Revise os campos e tente novamente.');

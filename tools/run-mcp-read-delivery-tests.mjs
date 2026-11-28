@@ -30,7 +30,7 @@ function run(command, args, options = {}) {
       current.stderr.resume();
     }
     current.once('error', () => reject(new Error('Unable to start the MCP Redis test step.')));
-    current.once('exit', (code) => {
+    current.once('close', (code) => {
       if (child === current) child = undefined;
       if (code === 0) resolve(output.trim());
       else reject(new Error('MCP Redis test step failed.'));

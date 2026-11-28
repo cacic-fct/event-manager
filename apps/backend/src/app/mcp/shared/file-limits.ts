@@ -1,1 +1,2 @@
 export const MCP_FILE_CHUNK_BYTES = 48 * 1024;
+export const MCP_PDF_UPLOAD_TTL_SECONDS = 600;

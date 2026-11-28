@@ -206,7 +206,8 @@ describe('McpPageComponent', () => {
   });
 
   it('creates only a bounded delegation for an allowed client and selected events', async () => {
-    const { component, api } = await setup();
+    const { fixture, component, api } = await setup();
+    component.creating.set(true);
     component.form.setValue({ clientId: 'client', capabilities: ['EVENT_READ'], hours: 2, maxProposals: 4 });
     await component.createDelegation();
     expect(api.create).not.toHaveBeenCalled();
@@ -223,6 +224,18 @@ describe('McpPageComponent', () => {
     const expiresAt = api.create.mock.calls[0][0].expiresAt;
     expect(new Date(expiresAt).getTime() - Date.now()).toBeLessThanOrEqual(7200000);
     expect(component.selectedEvents()).toEqual([]);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('#proposals-title'));
+  });
+
+  it('clears selected proposal capabilities when refreshed settings disable proposals', async () => {
+    const { component, api, events } = await setup();
+    component.form.controls.capabilities.setValue(['EVENT_READ', 'LIVESTREAM_PROPOSE']);
+    api.settings.mockResolvedValue({ ...component.settings(), proposalsEnabled: false });
+    events.next();
+    await vi.waitFor(() => expect(component.settings()?.proposalsEnabled).toBe(false));
+    expect(component.form.controls.capabilities.value).toEqual(['EVENT_READ']);
+    expect(component.invalidCapabilities()).toBe(false);
   });
 
   it('blocks limits and preserves delegation fields when creation fails', async () => {

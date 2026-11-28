@@ -82,14 +82,18 @@ export class EventPreparationResolver {
       if (!(error instanceof ForbiddenException)) throw error;
       editingFrozen = true;
     }
+    const readOnly = mcpReadExecution();
     const { event, review, editingBlocked } = lecturer
-      ? await this.prisma.$transaction(async (tx) => ({
-          event: mcpReadExecution()
-            ? await tx.event.findFirstOrThrow({ where: { id: eventId, deletedAt: null }, select: PREPARATION_SELECT })
-            : await lockPreparationEvent(tx, eventId),
-          review: await tx.contentReview.findUnique({ where: { eventId } }),
-          editingBlocked: await this.materialEditingBlocked(tx, lecturer.id),
-        }))
+      ? await this.prisma.$transaction(
+          async (tx) => ({
+            event: readOnly
+              ? await tx.event.findFirstOrThrow({ where: { id: eventId, deletedAt: null }, select: PREPARATION_SELECT })
+              : await lockPreparationEvent(tx, eventId),
+            review: await tx.contentReview.findUnique({ where: { eventId } }),
+            editingBlocked: await this.materialEditingBlocked(tx, lecturer.id),
+          }),
+          readOnly ? { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead } : undefined,
+        )
       : { event: await this.requireEvent(eventId), review: null, editingBlocked: false };
     const changes = readChanges(review).filter((change) => change.kind === 'material');
     return {

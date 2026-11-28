@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { mcpOperationRatePolicy } from '../shared/operation-rate-policy';
+import { MCP_PDF_UPLOAD_TTL_SECONDS } from '../shared/file-limits';
 import type { UserMcpOperation } from './catalog';
 
 const id = z.string().min(1).max(200);
@@ -140,7 +141,8 @@ export const USER_MCP_REST_OPERATIONS = [
     300,
     'Renderização de vários PDFs; preserva também o prazo global de arquivos da conta.',
     'current-user/certificates/certificates-download.controller.ts',
-    z.strictObject({ certificateIds: z.array(id).min(1).max(10000).optional() }),
+    // Each UUID takes 39 bytes in a compact JSON array. Keep the selection under the 64,000-byte input limit.
+    z.strictObject({ certificateIds: z.array(z.uuid()).min(1).max(1600).optional() }),
   ),
   read(
     'validatePublicCertificatePdf',
@@ -156,7 +158,7 @@ export const USER_MCP_REST_OPERATIONS = [
     'PUBLIC',
     2,
     300,
-    'Admite até dois PDFs temporários por origem para verificação.',
+    `Admite até dois novos PDFs temporários por origem a cada 300 segundos. Cada PDF fica disponível por ${MCP_PDF_UPLOAD_TTL_SECONDS} segundos.`,
     'mcp/shared/read-uploads.ts',
     z.strictObject({
       sizeBytes: z

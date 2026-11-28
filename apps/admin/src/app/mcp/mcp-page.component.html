@@ -189,7 +189,12 @@
                       }
                     </mat-select>
                     <mat-error>Escolha ao menos um acesso.</mat-error>
-                    <mat-hint>Consultar eventos é obrigatório.</mat-hint>
+                    <mat-hint>
+                      Consultar eventos é obrigatório.
+                      @if (!config.proposalsEnabled) {
+                        O envio de propostas está desativado.
+                      }
+                    </mat-hint>
                   </mat-form-field>
                 </div>
                 <h3>Eventos autorizados</h3>

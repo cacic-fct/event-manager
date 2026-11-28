@@ -74,7 +74,16 @@ describe('MCP response delivery and individual quotas with real Redis', () => {
     ]);
     expect(writes.filter((item) => item.status === 'fulfilled')).toHaveLength(1);
     await expect(uploads.consume('other-owner', ref.uploadId)).rejects.toThrow();
-    await expect(uploads.consume('owner', ref.uploadId)).resolves.toEqual(pdf);
+    const reads = await Promise.allSettled([
+      uploads.consume('owner', ref.uploadId),
+      uploads.consume('owner', ref.uploadId),
+    ]);
+    expect(reads).toEqual(
+      expect.arrayContaining([
+        { status: 'fulfilled', value: pdf },
+        { status: 'rejected', reason: expect.objectContaining({ status: 404 }) },
+      ]),
+    );
     await expect(uploads.consume('owner', ref.uploadId)).rejects.toThrow();
   });
 
@@ -87,6 +96,7 @@ describe('MCP response delivery and individual quotas with real Redis', () => {
       uploads.append('owner', ref.uploadId, 0, Buffer.alloc(49 * 1024).toString('base64')),
     ).rejects.toThrow();
     await uploads.append('owner', ref.uploadId, 0, pdf.toString('base64'));
+    await expect(uploads.consume('owner', ref.uploadId)).rejects.toThrow('SHA-256');
     await expect(uploads.consume('owner', ref.uploadId)).rejects.toThrow('SHA-256');
   });
 

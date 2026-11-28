@@ -85,7 +85,11 @@ export class UserMcpRestOperations {
           case 'append_user_pdf':
             return this.uploads.append(owner, id('uploadId'), Number(args['offset']), id('base64'));
           case 'validatePublicCertificatePdf':
-            return this.pdfs.verifyPdf(source, () => this.uploads.consume(owner, id('uploadId')), id('turnstileToken'));
+            return this.pdfs.verifyPdf(
+              source,
+              (signal) => this.uploads.consume(owner, id('uploadId'), signal),
+              id('turnstileToken'),
+            );
           case 'downloadPublicEventCalendar':
             return this.calendars.buildPublicEventCalendar(id('eventId'), origin);
           case 'downloadCurrentUserCalendar': {
@@ -160,7 +164,7 @@ export class UserMcpRestOperations {
               request: request,
             });
             const ids = args['certificateIds'] ? this.archives.readSelectedIds(args) : undefined;
-            const file = await this.archives.streamArchive(request, ids);
+            const file = await this.archives.streamArchive(request, ids, source.res);
             return mcpReadFile(file.getStream(), 'application/zip', 'certificados.zip');
           }
           default:

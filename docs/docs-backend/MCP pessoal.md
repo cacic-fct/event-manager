@@ -32,13 +32,15 @@ Resultados de até 96 KiB chegam diretamente. Resultados maiores retornam identi
 
 Snapshots expiram em dez minutos, sem extensão do prazo pela leitura. São vinculados à URL do recurso e à conta/cliente OAuth, ou ao IP anônimo. Cada identidade mantém no máximo dois resultados grandes. A conta e o token são revalidados em cada solicitação autenticada; o snapshot é uma resposta já autorizada, não uma credencial para novas consultas. O limite por resultado é de 32 MiB de JSON; downloads recebidos por stream têm limite de 20 MiB. Se necessário, reduza a página ou a seleção de certificados.
 
+Para baixar um ZIP com certificados selecionados, envie até 1.600 UUIDs em `certificateIds`. Omita o campo para solicitar todos os seus certificados. Se a conexão for encerrada durante a geração do ZIP, o servidor cancela a geração.
+
 Para verificar um PDF:
 
 1. Chame `begin_user_pdf` com tamanho e SHA-256 do PDF original, de até 5 MiB.
 2. Envie blocos por `append_user_pdf`, usando o deslocamento retornado e a mesma identidade/origem.
 3. Chame `validatePublicCertificatePdf` com o identificador temporário e um token Turnstile válido para validação de certificado.
 
-O upload expira em dez minutos. A verificação confere tamanho e hash e consome o arquivo temporário. O processamento usa os mesmos limites de concorrência, cancelamento e extração Poppler da rota HTTP pública.
+Cada origem pode iniciar até dois novos uploads por janela de cinco minutos. Cada upload expira em dez minutos. A verificação confere tamanho e hash e consome o arquivo temporário uma única vez. A validação do token e a leitura do PDF têm um prazo total de 15 segundos. O processamento usa os mesmos limites de concorrência, cancelamento e extração Poppler da rota HTTP pública.
 
 ## Configuração
 

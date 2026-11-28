@@ -2,6 +2,7 @@ import { BadRequestException, type INestApplication } from '@nestjs/common';
 import { jest } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 import { request } from 'node:http';
+import type { Request } from 'express';
 import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import { PUBLIC_CERTIFICATE_PDF_MAX_BYTES } from '@cacic-fct/event-manager-public-contracts';
 import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
@@ -64,6 +65,25 @@ describe('certificate PDF verification over HTTP', () => {
     expect(extractId).toHaveBeenCalledWith(pdf, expect.any(AbortSignal));
     expect(verification.verify).toHaveBeenCalledWith(id);
   });
+
+  it('accepts already-consumed MCP bodies while the response remains connected', async () => {
+    const verifier = app.get(CertificatePdfVerificationService);
+    const consumed = { complete: true, destroyed: true } as Request;
+    await expect(verifier.verifyPdf(consumed, async () => pdf, 'token')).resolves.toEqual({
+      certificateId: id,
+      ...result,
+    });
+  });
+
+  it('times out a stalled PDF load even after MCP has consumed the request body', async () => {
+    const verifier = app.get(CertificatePdfVerificationService);
+    const consumed = { complete: true, destroyed: true } as Request;
+    const loadPdf = jest.fn<(signal: AbortSignal) => Promise<Buffer>>(() => new Promise<Buffer>(() => undefined));
+    await expect(verifier.verifyPdf(consumed, loadPdf, 'token')).rejects.toThrow('timed out');
+    expect(loadPdf.mock.calls[0][0].aborted).toBe(true);
+    expect(extractId).not.toHaveBeenCalled();
+    await expect(verifier.verifyPdf(consumed, async () => pdf, 'token')).resolves.toHaveProperty('certificateId', id);
+  }, 20_000);
 
   it('rejects invalid tokens and files without calling the parser', async () => {
     turnstile.assertValidToken.mockRejectedValueOnce(new BadRequestException('Invalid token'));

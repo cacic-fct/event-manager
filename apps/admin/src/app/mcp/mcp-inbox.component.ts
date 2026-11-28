@@ -54,6 +54,7 @@ export class McpInboxComponent {
   readonly page = signal(0);
   private positions: InboxPosition[] = [firstPosition];
   private request = 0;
+  private refreshPending = false;
 
   constructor() {
     effect(() => {
@@ -63,7 +64,9 @@ export class McpInboxComponent {
       .watchMcpReviews()
       .pipe(auditTime(250), takeUntilDestroyed())
       .subscribe(() => {
-        if (this.view() === 'inbox') void this.load();
+        if (this.view() !== 'inbox') return;
+        if (this.loading()) this.refreshPending = true;
+        else void this.load();
       });
   }
 
@@ -74,6 +77,7 @@ export class McpInboxComponent {
   async load(page = this.page()): Promise<void> {
     const position = page === this.page() + 1 ? this.result()?.next : this.positions[page];
     if (!position) return;
+    this.refreshPending = false;
     const request = ++this.request;
     this.loading.set(true);
     this.error.set('');
@@ -91,7 +95,10 @@ export class McpInboxComponent {
     } catch (error) {
       if (request === this.request) this.error.set(mcpErrorMessage(error, 'Não foi possível carregar as propostas.'));
     } finally {
-      if (request === this.request) this.loading.set(false);
+      if (request === this.request && !this.destroy.destroyed) {
+        this.loading.set(false);
+        if (this.refreshPending && this.view() === 'inbox') void this.load();
+      }
     }
   }
 }

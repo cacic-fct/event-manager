@@ -6,7 +6,7 @@ import { McpAdminFileArtifactService } from './artifact-files';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { AuditLogEntityType, AuditLogOperation, Prisma } from '@prisma/client';
 import { Permission } from '@cacic-fct/shared-permissions';
 import type { AdminMcpCommandDecision, AdminMcpCommandPreview } from '@cacic-fct/event-manager-mcp-contracts';
@@ -18,6 +18,8 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 import { audienceContext } from '../../audiences/audience-context';
 import { AuthorizationPolicyService } from '../../authorization/authorization-policy.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EventPreparationResolver } from '../../events/event-preparation.resolver';
+import { diffMaterials } from '../../content-review/content-review-changes';
 import { McpAdminConfig, MCP_ADMIN_PROPOSE_SCOPE, MCP_ADMIN_READ_SCOPE } from '../mcp-admin.config';
 import { commandDecisionSchema } from './schemas';
 import { ADMIN_MCP_OPERATIONS } from './catalog';
@@ -31,7 +33,10 @@ const USER_ID = 'synthetic-command-user';
 const COMMAND_DATABASE = 'fct_mcp_command_test';
 const fixtureSql = `
   CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT);
-  CREATE TABLE people (id TEXT PRIMARY KEY, "userId" TEXT NOT NULL, "deletedAt" TIMESTAMP(3), "lgpdDeletionRequestId" TEXT);
+  CREATE TABLE people (
+    id TEXT PRIMARY KEY, "userId" TEXT NOT NULL, "deletedAt" TIMESTAMP(3), "lgpdDeletionRequestId" TEXT,
+    "materialEditingBlocked" BOOLEAN NOT NULL DEFAULT false
+  );
   CREATE TABLE major_events (id TEXT PRIMARY KEY, "deletedAt" TIMESTAMP(3));
   CREATE TABLE event_groups (id TEXT PRIMARY KEY, "majorEventId" TEXT, "deletedAt" TIMESTAMP(3));
   CREATE TABLE events (
@@ -39,7 +44,12 @@ const fixtureSql = `
     "publicationState" TEXT NOT NULL DEFAULT 'DRAFT',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "majorEventId" TEXT, "eventGroupId" TEXT
+    "majorEventId" TEXT, "eventGroupId" TEXT, "lecturerInformation" TEXT, "collectorInformation" TEXT,
+    "preparationUpdatedAt" TIMESTAMP(3), materials JSONB NOT NULL DEFAULT '[]', "materialsUpdatedAt" TIMESTAMP(3)
+  );
+  CREATE TABLE content_reviews (
+    id TEXT PRIMARY KEY, "personId" TEXT, "eventId" TEXT UNIQUE, changes JSONB NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1, "updatedAt" TIMESTAMP(3) NOT NULL
   );
 `;
 
@@ -741,6 +751,75 @@ describe('administrative commands on disposable PostgreSQL', () => {
       },
     );
     expect(await currentDescription()).toBe('Original description');
+  });
+
+  it('keeps MCP materials and pending review on the same snapshot across a concurrent approval', async () => {
+    const {
+      rows: [lecturer],
+    } = await sql.query<{ id: string }>('SELECT id FROM people WHERE "userId" = $1', [USER_ID]);
+    const pendingAt = new Date();
+    const material = { id: randomUUID(), title: 'Material proposto', url: 'https://example.test/material' };
+    await sql.query(
+      `INSERT INTO content_reviews (id, "eventId", changes, "updatedAt")
+       VALUES ($1, $2, $3, $4::timestamptz AT TIME ZONE 'UTC')`,
+      [randomUUID(), eventId, JSON.stringify(diffMaterials([], [material], 'Lecturer')), pendingAt],
+    );
+    const publishMaterial = async () => {
+      // Commit from the separate pg session after the resolver reads the event row.
+      await sql.query('BEGIN');
+      try {
+        await sql.query('UPDATE events SET materials = $2, "materialsUpdatedAt" = now() WHERE id = $1', [
+          eventId,
+          JSON.stringify([material]),
+        ]);
+        await sql.query('DELETE FROM content_reviews WHERE "eventId" = $1', [eventId]);
+        await sql.query('COMMIT');
+      } catch (error) {
+        await sql.query('ROLLBACK');
+        throw error;
+      }
+    };
+    const snapshotPrisma = {
+      eventLecturer: { findUnique: async () => ({ personId: lecturer.id }) },
+      $transaction: <T>(
+        work: (tx: Prisma.TransactionClient) => Promise<T>,
+        options?: { isolationLevel?: Prisma.TransactionIsolationLevel },
+      ) =>
+        prisma.$transaction(async (tx) => {
+          const event = {
+            findFirstOrThrow: async (args: Prisma.EventFindFirstOrThrowArgs) => {
+              const row = await tx.event.findFirstOrThrow(args);
+              await publishMaterial();
+              return row;
+            },
+          };
+          return work({
+            event,
+            contentReview: tx.contentReview,
+            people: tx.people,
+          } as unknown as Prisma.TransactionClient);
+        }, options),
+    };
+    const authorization = {
+      assertPermissions: async () => {
+        throw new ForbiddenException();
+      },
+    };
+    const resolver = new EventPreparationResolver(
+      snapshotPrisma as never,
+      { getAuthenticatedUser: () => user, requireCurrentPerson: async () => lecturer } as never,
+      authorization as never,
+      { assertEventUpdateMutable: async () => undefined } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const result = await userMcpReadExecution.run(
+      { request: {}, user, operation: 'editableEventMaterials', phase: 'read' },
+      () => resolver.editableEventMaterials(eventId, {}),
+    );
+    expect(result).toMatchObject({ links: [material], updatedAt: pendingAt, pendingReview: true });
+    expect(await prisma.contentReview.findUnique({ where: { eventId } })).toBeNull();
   });
 
   it('permits fixed raw SELECTs inside database read-only snapshots and blocks transaction-control escape', async () => {

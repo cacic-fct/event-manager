@@ -21,7 +21,11 @@ export class CertificatePdfVerificationService {
     private readonly turnstile: TurnstileService,
     private readonly verification: PublicCertificateVerificationService,
   ) {}
-  async verifyPdf(request: Request, loadPdf: () => Promise<Buffer>, turnstileToken: string | undefined) {
+  async verifyPdf(
+    request: Request,
+    loadPdf: (signal: AbortSignal) => Promise<Buffer>,
+    turnstileToken: string | undefined,
+  ) {
     if (this.activeUploads >= MAX_ACTIVE_UPLOADS) {
       throw new ServiceUnavailableException('Certificate PDF processing is busy.');
     }
@@ -33,30 +37,42 @@ export class CertificatePdfVerificationService {
     this.activeUploads++;
     const extraction = new AbortController();
     const response = request.res;
+    const interrupted = new BadRequestException('Certificate PDF upload was interrupted.');
     const cancelExtraction = () => {
       if (!response?.writableFinished) {
-        extraction.abort();
+        extraction.abort(interrupted);
       }
     };
+    const uploadAborted = new Promise<never>((_resolve, reject) => {
+      extraction.signal.addEventListener('abort', () => reject(extraction.signal.reason), { once: true });
+    });
     response?.on('close', cancelExtraction);
     const deadline = setTimeout(() => {
+      extraction.abort(new BadRequestException('Certificate PDF upload timed out.'));
       if (!request.complete) {
         request.destroy();
       }
     }, UPLOAD_DEADLINE_MS);
     try {
-      await this.turnstile.assertValidToken(turnstileToken, request, TURNSTILE_ACTIONS.certificateValidation);
-      if (request.destroyed || request.res?.destroyed) {
-        throw new BadRequestException('Certificate PDF upload was interrupted.');
-      }
-      const pdf = await loadPdf();
-      if (pdf.length > PUBLIC_CERTIFICATE_PDF_MAX_BYTES || !/^%PDF-\d\.\d/.test(pdf.toString('ascii', 0, 8))) {
+      const pdf = await Promise.race([
+        uploadAborted,
+        (async () => {
+          if ((!request.complete && request.destroyed) || response?.destroyed) throw interrupted;
+          await this.turnstile.assertValidToken(turnstileToken, request, TURNSTILE_ACTIONS.certificateValidation);
+          extraction.signal.throwIfAborted();
+          if ((!request.complete && request.destroyed) || response?.destroyed) throw interrupted;
+          return loadPdf(extraction.signal);
+        })(),
+      ]);
+      extraction.signal.throwIfAborted();
+      if (
+        !Buffer.isBuffer(pdf) ||
+        pdf.length > PUBLIC_CERTIFICATE_PDF_MAX_BYTES ||
+        !/^%PDF-\d\.\d/.test(pdf.toString('ascii', 0, 8))
+      ) {
         throw new BadRequestException('Invalid certificate PDF.');
       }
       clearTimeout(deadline);
-      if (request.res?.destroyed) {
-        throw new BadRequestException('Certificate PDF upload was interrupted.');
-      }
       const certificateId = await extractCertificatePdfId(pdf, extraction.signal).catch(() => {
         throw new BadRequestException('Could not read the certificate PDF.');
       });

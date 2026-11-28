@@ -1,23 +1,52 @@
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
+import { EventEmitter } from 'node:events';
+import { setImmediate } from 'node:timers/promises';
+import { jest } from '@jest/globals';
+import { CurrentUserCertificateArchiveService } from '../../current-user/certificates/certificate-archive.service';
 import { UserMcpRestOperations } from './rest-operations';
 import { userMcpReadExecution } from '../shared/read-context';
 import { adminMcpExecution } from '../admin-operations/execution-context';
 import { ANONYMOUS_AUDIENCE } from '../../audiences/audience-context';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
-const { jest } = import.meta;
 
 function setup() {
-  const user = { sub: 'reader', claims: { azp: 'client' }, token: 'private-token' } as AuthenticatedUser;
-  const prisma = { majorEventReceipt: { findFirst: jest.fn() }, ticketPurchase: { findFirst: jest.fn() } };
+  const user: AuthenticatedUser = {
+    sub: 'reader',
+    claims: { azp: 'client' },
+    token: 'test-token',
+    realm_access: { roles: [] },
+    roles: [],
+    roleSet: new Set(),
+    permissions: [],
+    permissionSet: new Set(),
+    oidcScopes: [],
+    oidcScopeSet: new Set(),
+    scopes: [],
+    scopeSet: new Set(),
+  };
+  const prisma = {
+    majorEventReceipt: { findFirst: jest.fn<() => Promise<{ id: string } | null>>() },
+    ticketPurchase: { findFirst: jest.fn<() => Promise<{ id: string } | null>>() },
+  };
   const currentUser = { requireCurrentPerson: jest.fn(async () => ({ id: 'own-person' })) };
   const audiences = {
     principalForMcpUser: jest.fn(async () => ({ ...ANONYMOUS_AUDIENCE, personIds: ['own-person'] })),
   };
   const receipts = {
-    getReceiptImage: jest.fn(async () => ({ stream: Readable.from('receipt'), contentType: 'image/png' })),
+    getReceiptImage: jest.fn<
+      (id: string, user: AuthenticatedUser) => Promise<{ stream: Readable; contentType: string }>
+    >(async () => ({ stream: Readable.from('receipt'), contentType: 'image/png' })),
   };
   const purchases = { image: jest.fn(async () => ({ stream: Readable.from('purchase'), contentType: 'image/png' })) };
   const forms = { download: jest.fn(), downloadById: jest.fn() };
+  const certificate = { findMany: jest.fn(async () => [{ id: 'own-certificate', issuedAt: new Date() }]) };
+  const stream = new PassThrough();
+  const downloads = { createCertificatesArchive: jest.fn(async () => ({ stream, fileName: 'certificados.zip' })) };
+  const archives = new CurrentUserCertificateArchiveService(
+    { certificate } as never,
+    currentUser as never,
+    downloads as never,
+  );
   const pdfs = { verifyPdf: jest.fn() };
   const uploads = { consume: jest.fn() };
   const rest = new UserMcpRestOperations(
@@ -34,15 +63,36 @@ function setup() {
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
+    archives,
     pdfs as never,
     uploads as never,
-    {} as never,
+    { assertAllowed: async () => undefined } as never,
   );
-  return { rest, user, prisma, currentUser, receipts, purchases, forms, pdfs, uploads };
+  return { rest, user, prisma, currentUser, receipts, purchases, forms, pdfs, uploads, stream };
 }
 
 describe('user MCP REST owning policies', () => {
+  it('cancels certificate archive streaming when the MCP response closes', async () => {
+    const { rest, user, currentUser, stream } = setup();
+    const response = new EventEmitter();
+    const archive = rest.execute(
+      'downloadCurrentUserCertificateArchive',
+      {},
+      { res: response } as never,
+      'owner',
+      user,
+    );
+    const failure = expect(archive).rejects.toThrow();
+    await setImmediate();
+    expect(response.listenerCount('close')).toBe(1);
+    expect(currentUser.requireCurrentPerson).toHaveBeenCalledWith({
+      req: expect.objectContaining({ user: expect.objectContaining({ token: '' }) }),
+    });
+    response.emit('close');
+    await failure;
+    expect(stream.destroyed).toBe(true);
+    expect(response.listenerCount('close')).toBe(0);
+  });
   it('requires ownership for receipt reads even when the owning service can also admit administrative reviewers', async () => {
     const { rest, user, prisma, receipts, purchases } = setup();
     prisma.majorEventReceipt.findFirst.mockResolvedValue(null);

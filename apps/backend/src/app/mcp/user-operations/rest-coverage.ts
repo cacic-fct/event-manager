@@ -15,7 +15,10 @@ export const USER_MCP_HTTP_READ_EQUIVALENTS: Readonly<Record<string, readonly st
   'PrizeDrawRealtimeController.majorEventStream': ['publicPrizeDraws'],
   'PrizeDrawRealtimeController.eventGroupStream': ['publicPrizeDraws'],
   'RealtimeInvalidationController.streamPublicCatalog': ['publicEvents', 'publicMajorEvents'],
-  'RealtimeInvalidationController.streamCurrentUserData': ['currentUserSubscriptionFeed'],
+  'RealtimeInvalidationController.streamCurrentUserData': [
+    'currentUserSubscriptionFeed',
+    'currentUserEventAttendances',
+  ],
   'RealtimeInvalidationController.streamOrganizerInfo': ['currentUserOrganizerInfo'],
   'SportsPlayerApplicationRealtimeController.streamCurrentUserApplications': ['currentUserSportsPlayerApplications'],
   'PublicSportsTeamLogoController.download': ['downloadPublicSportsTeamLogo'],

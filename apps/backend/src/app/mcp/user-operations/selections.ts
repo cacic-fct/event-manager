@@ -987,378 +987,6 @@ const PUBLIC_MAJOR_EVENT_SUBSCRIPTION_PAGE_FIELDS = `
     }
 `;
 
-const PUBLIC_SPORTS_TOURNAMENT_DETAIL_FIELDS = `
-  id
-    majorEventId
-    name
-    emoji
-    description
-    startDate
-    endDate
-    selfSubscriptionEnabled
-    requiresImageLicenseAgreement
-    isPaymentRequired
-    paymentTiers {
-      id
-      name
-      value
-    }
-    teams {
-      id
-      name
-      institution
-      logoUrl
-    }
-    overallScores {
-      team {
-        id
-        name
-        institution
-        logoUrl
-      }
-      points
-    }
-    matches {
-      id
-      eventId
-      categoryId
-      stageId
-      homeTeam {
-        id
-        name
-        institution
-        logoUrl
-      }
-      awayTeam {
-        id
-        name
-        institution
-        logoUrl
-      }
-      state
-      scoreboard {
-        homeScore
-        awayScore
-        activePeriod
-        periods {
-          number
-          label
-          homeScore
-          awayScore
-          completed
-        }
-      }
-      winner {
-        id
-        name
-        institution
-        logoUrl
-      }
-      loser {
-        id
-        name
-        institution
-        logoUrl
-      }
-      lossReason
-      lossReasonDetail
-      drawWillReschedule
-      timerStartedAt
-      timerStartedAtUnixMs
-      timerPausedAt
-      timerPausedAtUnixMs
-      elapsedBeforePauseMs
-      periodTimers {
-        periodNumber
-        startedAtUnixMs
-        pausedAtUnixMs
-        elapsedBeforePauseMs
-        scheduledStartOffsetMs
-        capMs
-        allowOvertime
-      }
-      overallTimerEnabled
-      periodTimerEnabled
-      timerPeriodDurationMs
-      timerPeriodStartOffsetsMs
-      timerAllowOvertime
-      roundNumber
-      bracketPosition
-      groupKey
-      livestreamProvider
-      livestreamUrl
-      schedule {
-        startDate
-        endDate
-        locationDescription
-        latitude
-        longitude
-        venueName
-        courtLabel
-      }
-      rosters {
-        team {
-          id
-          name
-          institution
-          logoUrl
-        }
-        entries {
-          name
-          role
-          athleteIdentifierMode
-          gameNickname
-          gameAccountName
-          gameAccountUrl
-        }
-      }
-      officials {
-        name
-        role
-      }
-    }
-    categories {
-      id
-      name
-      emoji
-      sport
-      customSportName
-      division
-      format
-      rulesText
-      standings {
-        team {
-          id
-          name
-          institution
-          logoUrl
-        }
-        played
-        wins
-        draws
-        losses
-        scoreFor
-        scoreAgainst
-        points
-        rank
-      }
-      placements {
-        team {
-          id
-          name
-          institution
-          logoUrl
-        }
-        placement
-        pointsAwarded
-      }
-      brackets {
-        id
-        name
-        type
-        displayOrder
-        matches {
-          id
-          eventId
-          categoryId
-          stageId
-          homeTeam {
-            id
-            name
-            institution
-            logoUrl
-          }
-          awayTeam {
-            id
-            name
-            institution
-            logoUrl
-          }
-          state
-          scoreboard {
-            homeScore
-            awayScore
-            activePeriod
-            periods {
-              number
-              label
-              homeScore
-              awayScore
-              completed
-            }
-          }
-          winner {
-            id
-            name
-            institution
-            logoUrl
-          }
-          loser {
-            id
-            name
-            institution
-            logoUrl
-          }
-          lossReason
-          lossReasonDetail
-          drawWillReschedule
-          timerStartedAt
-          timerStartedAtUnixMs
-          timerPausedAt
-          timerPausedAtUnixMs
-          elapsedBeforePauseMs
-          periodTimers {
-            periodNumber
-            startedAtUnixMs
-            pausedAtUnixMs
-            elapsedBeforePauseMs
-            scheduledStartOffsetMs
-            capMs
-            allowOvertime
-          }
-          overallTimerEnabled
-          periodTimerEnabled
-          timerPeriodDurationMs
-          timerPeriodStartOffsetsMs
-          timerAllowOvertime
-          roundNumber
-          bracketPosition
-          groupKey
-          livestreamProvider
-          livestreamUrl
-          schedule {
-            startDate
-            endDate
-            locationDescription
-            latitude
-            longitude
-            venueName
-            courtLabel
-          }
-          rosters {
-            team {
-              id
-              name
-              institution
-              logoUrl
-            }
-            entries {
-              name
-              role
-              athleteIdentifierMode
-              gameNickname
-              gameAccountName
-              gameAccountUrl
-            }
-          }
-          officials {
-            name
-            role
-          }
-        }
-      }
-      matches {
-        id
-        eventId
-        categoryId
-        stageId
-        homeTeam {
-          id
-          name
-          institution
-          logoUrl
-        }
-        awayTeam {
-          id
-          name
-          institution
-          logoUrl
-        }
-        state
-        scoreboard {
-          homeScore
-          awayScore
-          activePeriod
-          periods {
-            number
-            label
-            homeScore
-            awayScore
-            completed
-          }
-        }
-        winner {
-          id
-          name
-          institution
-          logoUrl
-        }
-        loser {
-          id
-          name
-          institution
-          logoUrl
-        }
-        lossReason
-        lossReasonDetail
-        drawWillReschedule
-        timerStartedAt
-        timerStartedAtUnixMs
-        timerPausedAt
-        timerPausedAtUnixMs
-        elapsedBeforePauseMs
-        periodTimers {
-          periodNumber
-          startedAtUnixMs
-          pausedAtUnixMs
-          elapsedBeforePauseMs
-          scheduledStartOffsetMs
-          capMs
-          allowOvertime
-        }
-        overallTimerEnabled
-        periodTimerEnabled
-        timerPeriodDurationMs
-        timerPeriodStartOffsetsMs
-        timerAllowOvertime
-        roundNumber
-        bracketPosition
-        groupKey
-        livestreamProvider
-        livestreamUrl
-        schedule {
-          startDate
-          endDate
-          locationDescription
-          latitude
-          longitude
-          venueName
-          courtLabel
-        }
-        rosters {
-          team {
-            id
-            name
-            institution
-            logoUrl
-          }
-          entries {
-            name
-            role
-            athleteIdentifierMode
-            gameNickname
-            gameAccountName
-            gameAccountUrl
-          }
-        }
-        officials {
-          name
-          role
-        }
-      }
-    }
-`;
-
 const PUBLIC_SPORTS_MATCH_DETAIL_FIELDS = `
   id
     eventId
@@ -1459,6 +1087,84 @@ const PUBLIC_SPORTS_MATCH_DETAIL_FIELDS = `
     }
 `;
 
+const PUBLIC_SPORTS_TOURNAMENT_DETAIL_FIELDS = `
+  id
+    majorEventId
+    name
+    emoji
+    description
+    startDate
+    endDate
+    selfSubscriptionEnabled
+    requiresImageLicenseAgreement
+    isPaymentRequired
+    paymentTiers {
+      id
+      name
+      value
+    }
+    teams {
+      id
+      name
+      institution
+      logoUrl
+    }
+    overallScores {
+      team {
+        id
+        name
+        institution
+        logoUrl
+      }
+      points
+    }
+    matches { ${PUBLIC_SPORTS_MATCH_DETAIL_FIELDS} }
+    categories {
+      id
+      name
+      emoji
+      sport
+      customSportName
+      division
+      format
+      rulesText
+      standings {
+        team {
+          id
+          name
+          institution
+          logoUrl
+        }
+        played
+        wins
+        draws
+        losses
+        scoreFor
+        scoreAgainst
+        points
+        rank
+      }
+      placements {
+        team {
+          id
+          name
+          institution
+          logoUrl
+        }
+        placement
+        pointsAwarded
+      }
+      brackets {
+        id
+        name
+        type
+        displayOrder
+        matches { ${PUBLIC_SPORTS_MATCH_DETAIL_FIELDS} }
+      }
+      matches { ${PUBLIC_SPORTS_MATCH_DETAIL_FIELDS} }
+    }
+`;
+
 const CURRENT_USER_SPORTS_TOURNAMENT_DETAIL_FIELDS = `
   tournament {
       id
@@ -1491,105 +1197,7 @@ const CURRENT_USER_SPORTS_TOURNAMENT_DETAIL_FIELDS = `
         }
         points
       }
-      matches {
-        id
-        eventId
-        categoryId
-        stageId
-        homeTeam {
-          id
-          name
-          institution
-          logoUrl
-        }
-        awayTeam {
-          id
-          name
-          institution
-          logoUrl
-        }
-        state
-        scoreboard {
-          homeScore
-          awayScore
-          activePeriod
-          periods {
-            number
-            label
-            homeScore
-            awayScore
-            completed
-          }
-        }
-        winner {
-          id
-          name
-          institution
-          logoUrl
-        }
-        loser {
-          id
-          name
-          institution
-          logoUrl
-        }
-        lossReason
-        lossReasonDetail
-        drawWillReschedule
-        timerStartedAt
-        timerStartedAtUnixMs
-        timerPausedAt
-        timerPausedAtUnixMs
-        elapsedBeforePauseMs
-        periodTimers {
-          periodNumber
-          startedAtUnixMs
-          pausedAtUnixMs
-          elapsedBeforePauseMs
-          scheduledStartOffsetMs
-          capMs
-          allowOvertime
-        }
-        overallTimerEnabled
-        periodTimerEnabled
-        timerPeriodDurationMs
-        timerPeriodStartOffsetsMs
-        timerAllowOvertime
-        roundNumber
-        bracketPosition
-        groupKey
-        livestreamProvider
-        livestreamUrl
-        schedule {
-          startDate
-          endDate
-          locationDescription
-          latitude
-          longitude
-          venueName
-          courtLabel
-        }
-        rosters {
-          team {
-            id
-            name
-            institution
-            logoUrl
-          }
-          entries {
-            name
-            role
-            athleteIdentifierMode
-            gameNickname
-            gameAccountName
-            gameAccountUrl
-          }
-        }
-        officials {
-          name
-          role
-        }
-      }
+      matches { ${PUBLIC_SPORTS_MATCH_DETAIL_FIELDS} }
       categories {
         id
         name
@@ -1630,306 +1238,12 @@ const CURRENT_USER_SPORTS_TOURNAMENT_DETAIL_FIELDS = `
           name
           type
           displayOrder
-          matches {
-            id
-            eventId
-            categoryId
-            stageId
-            homeTeam {
-              id
-              name
-              institution
-              logoUrl
-            }
-            awayTeam {
-              id
-              name
-              institution
-              logoUrl
-            }
-            state
-            scoreboard {
-              homeScore
-              awayScore
-              activePeriod
-              periods {
-                number
-                label
-                homeScore
-                awayScore
-                completed
-              }
-            }
-            winner {
-              id
-              name
-              institution
-              logoUrl
-            }
-            loser {
-              id
-              name
-              institution
-              logoUrl
-            }
-            lossReason
-            lossReasonDetail
-            drawWillReschedule
-            timerStartedAt
-            timerStartedAtUnixMs
-            timerPausedAt
-            timerPausedAtUnixMs
-            elapsedBeforePauseMs
-            periodTimers {
-              periodNumber
-              startedAtUnixMs
-              pausedAtUnixMs
-              elapsedBeforePauseMs
-              scheduledStartOffsetMs
-              capMs
-              allowOvertime
-            }
-            overallTimerEnabled
-            periodTimerEnabled
-            timerPeriodDurationMs
-            timerPeriodStartOffsetsMs
-            timerAllowOvertime
-            roundNumber
-            bracketPosition
-            groupKey
-            livestreamProvider
-            livestreamUrl
-            schedule {
-              startDate
-              endDate
-              locationDescription
-              latitude
-              longitude
-              venueName
-              courtLabel
-            }
-            rosters {
-              team {
-                id
-                name
-                institution
-                logoUrl
-              }
-              entries {
-                name
-                role
-                athleteIdentifierMode
-                gameNickname
-                gameAccountName
-                gameAccountUrl
-              }
-            }
-            officials {
-              name
-              role
-            }
-          }
+          matches { ${PUBLIC_SPORTS_MATCH_DETAIL_FIELDS} }
         }
-        matches {
-          id
-          eventId
-          categoryId
-          stageId
-          homeTeam {
-            id
-            name
-            institution
-            logoUrl
-          }
-          awayTeam {
-            id
-            name
-            institution
-            logoUrl
-          }
-          state
-          scoreboard {
-            homeScore
-            awayScore
-            activePeriod
-            periods {
-              number
-              label
-              homeScore
-              awayScore
-              completed
-            }
-          }
-          winner {
-            id
-            name
-            institution
-            logoUrl
-          }
-          loser {
-            id
-            name
-            institution
-            logoUrl
-          }
-          lossReason
-          lossReasonDetail
-          drawWillReschedule
-          timerStartedAt
-          timerStartedAtUnixMs
-          timerPausedAt
-          timerPausedAtUnixMs
-          elapsedBeforePauseMs
-          periodTimers {
-            periodNumber
-            startedAtUnixMs
-            pausedAtUnixMs
-            elapsedBeforePauseMs
-            scheduledStartOffsetMs
-            capMs
-            allowOvertime
-          }
-          overallTimerEnabled
-          periodTimerEnabled
-          timerPeriodDurationMs
-          timerPeriodStartOffsetsMs
-          timerAllowOvertime
-          roundNumber
-          bracketPosition
-          groupKey
-          livestreamProvider
-          livestreamUrl
-          schedule {
-            startDate
-            endDate
-            locationDescription
-            latitude
-            longitude
-            venueName
-            courtLabel
-          }
-          rosters {
-            team {
-              id
-              name
-              institution
-              logoUrl
-            }
-            entries {
-              name
-              role
-              athleteIdentifierMode
-              gameNickname
-              gameAccountName
-              gameAccountUrl
-            }
-          }
-          officials {
-            name
-            role
-          }
-        }
+        matches { ${PUBLIC_SPORTS_MATCH_DETAIL_FIELDS} }
       }
     }
-    orderedMatches {
-      id
-      eventId
-      categoryId
-      stageId
-      homeTeam {
-        id
-        name
-        institution
-        logoUrl
-      }
-      awayTeam {
-        id
-        name
-        institution
-        logoUrl
-      }
-      state
-      scoreboard {
-        homeScore
-        awayScore
-        activePeriod
-        periods {
-          number
-          label
-          homeScore
-          awayScore
-          completed
-        }
-      }
-      winner {
-        id
-        name
-        institution
-        logoUrl
-      }
-      loser {
-        id
-        name
-        institution
-        logoUrl
-      }
-      lossReason
-      lossReasonDetail
-      drawWillReschedule
-      timerStartedAt
-      timerStartedAtUnixMs
-      timerPausedAt
-      timerPausedAtUnixMs
-      elapsedBeforePauseMs
-      periodTimers {
-        periodNumber
-        startedAtUnixMs
-        pausedAtUnixMs
-        elapsedBeforePauseMs
-        scheduledStartOffsetMs
-        capMs
-        allowOvertime
-      }
-      overallTimerEnabled
-      periodTimerEnabled
-      timerPeriodDurationMs
-      timerPeriodStartOffsetsMs
-      timerAllowOvertime
-      roundNumber
-      bracketPosition
-      groupKey
-      livestreamProvider
-      livestreamUrl
-      schedule {
-        startDate
-        endDate
-        locationDescription
-        latitude
-        longitude
-        venueName
-        courtLabel
-      }
-      rosters {
-        team {
-          id
-          name
-          institution
-          logoUrl
-        }
-        entries {
-          name
-          role
-          athleteIdentifierMode
-          gameNickname
-          gameAccountName
-          gameAccountUrl
-        }
-      }
-      officials {
-        name
-        role
-      }
-    }
+    orderedMatches { ${PUBLIC_SPORTS_MATCH_DETAIL_FIELDS} }
     athleteProfiles {
       registrationMemberId
       categoryId
