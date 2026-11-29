@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { AUDIT_BATCH_TRANSACTION } from '../audit-log/audit-transaction-context';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuditLogActorType, AuditLogEntityType, AuditLogOperation, Prisma } from '@prisma/client';
 import { Permission } from '@cacic-fct/shared-permissions';
@@ -421,7 +422,13 @@ export class DataTransferJournalService {
             force: true,
             metadata: { batchId },
           },
-          tx,
+          // The batch outbox also owns undo indexing, including its reversal entry.
+          new Proxy(tx, {
+            get(target, property) {
+              if (property === AUDIT_BATCH_TRANSACTION) return batchId;
+              return Reflect.get(target, property, target);
+            },
+          }),
         );
         return { batchId, auditEntryId, undone: true };
       },

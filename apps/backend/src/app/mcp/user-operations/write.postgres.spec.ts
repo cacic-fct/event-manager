@@ -9,7 +9,8 @@ import { AuditLogService } from '../../audit-log/audit-log.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { setTimeout as delay } from 'node:timers/promises';
 import { McpAdminAdvisoryLockService, lockPersonalMcpUsers } from '../mcp-admin-advisory-lock.service';
-import { userMcpWriteExecution } from '../shared/write-context';
+import { userMcpSnapshotTransaction, userMcpWriteExecution } from '../shared/write-context';
+import { UserMcpWriteBridge } from './write-bridge';
 import { adminMcpExecution } from '../admin-operations/execution-context';
 import { McpUserConfig } from './config';
 import { UserMcpWriteService } from './write-service';
@@ -338,13 +339,44 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
       }),
     ]);
     let revoked = false;
+    const connected = deferred();
+    let deletionPid: number | undefined;
     const deletion = prisma.$transaction(async (tx) => {
+      const [session] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      deletionPid = session.pid;
+      connected.release();
       await lockPersonalMcpUsers(tx, [USER]);
       await tx.mcpUserSettings.deleteMany({ where: { userId: USER } });
       revoked = true;
     });
     try {
-      await delay(75);
+      await Promise.race([
+        connected.promise,
+        deletion.then(() => {
+          throw new Error('Revocation finished before opening its transaction.');
+        }),
+      ]);
+      const deadline = Date.now() + 3000;
+      let waiting = false;
+      while (Date.now() < deadline && !revoked) {
+        const result = await sql.query<{ waiting: boolean }>(
+          `SELECT EXISTS (
+            SELECT 1 FROM pg_locks waiting
+            JOIN pg_locks held ON held.locktype = waiting.locktype
+              AND held.database = waiting.database AND held.classid = waiting.classid
+              AND held.objid = waiting.objid AND held.objsubid = waiting.objsubid
+            WHERE waiting.pid = $1 AND waiting.locktype = 'advisory' AND NOT waiting.granted
+              AND held.granted AND held.pid = ANY(pg_blocking_pids(waiting.pid))
+              AND held.classid = (hashtextextended($2, 0) >> 32)::oid
+              AND held.objid = (hashtextextended($2, 0) & 4294967295)::oid
+          ) AS waiting`,
+          [deletionPid, `mcp-admin-command:personal-user:${USER}`],
+        );
+        waiting = result.rows[0].waiting;
+        if (waiting) break;
+        await delay(10);
+      }
+      expect(waiting).toBe(true);
       expect(revoked).toBe(false);
       expect((await service.settings(user)).mode).toBe('REVIEW');
     } finally {
@@ -355,6 +387,44 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
     expect(revoked).toBe(true);
     expect((await service.settings(user)).mode).toBe('DISABLED');
   });
+
+  it.each(['acceptCurrentUserCookieBanner', 'registerCurrentUserPushSubscription'])(
+    'revalidates %s through a real snapshot transaction before external dispatch',
+    async (field) => {
+      let checked = false;
+      const bridge = new UserMcpWriteBridge(
+        {} as never,
+        config,
+        {} as never,
+        {} as never,
+        {
+          execute: async (_field: string, _args: unknown, _user: unknown, beforeDispatch: () => Promise<void>) => {
+            await beforeDispatch();
+            expect(checked).toBe(true);
+            expect(userMcpWriteExecution.getStore()?.inTransaction).not.toBe(true);
+            expect(userMcpSnapshotTransaction.getStore()).toBeUndefined();
+            return { success: true };
+          },
+        } as never,
+        prisma,
+        { principalForMcpUser: async () => ({ bypass: true }) } as never,
+        audit,
+      );
+      const result = await bridge.execute(field, {}, user, {
+        id: randomUUID(),
+        version: 1,
+        mode: 'REVIEW',
+        beforeTransaction: async (tx) => {
+          expect(tx).not.toBe(prisma);
+          await userMcpSnapshotTransaction.run(tx, async () => {
+            expect((await snapshot()).description).toBe('Original value');
+          });
+          checked = true;
+        },
+      });
+      expect(result).toEqual({ success: true });
+    },
+  );
 
   it('uses cascading erasure for encrypted payloads and never restores consent', async () => {
     await grant();

@@ -200,7 +200,9 @@ export class UserMcpWriteBridge implements OnApplicationBootstrap {
         () => {
           if (!('kind' in definition)) {
             return this.restWrites.execute(field, args, user, async () => {
-              await context.beforeTransaction(this.prisma);
+              // Prisma runs beforeTransaction with the real transaction client.
+              // Await its commit before dispatching the external request.
+              await this.prisma.$transaction(async () => undefined);
             });
           }
           const graphql = this.graphql(definition);

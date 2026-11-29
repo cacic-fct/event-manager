@@ -69,6 +69,7 @@ const compoundKeys = {
   userCalendarFeedSettings: ['userId'],
   userAdminCalendarFeedSettings: ['userId'],
   accountUserMerge: ['oldUserId'],
+  mcpUserSettings: ['userId'],
   mcpEventContentSync: ['eventId'],
   mcpAdminFileArtifactChunk: ['artifactId', 'offset'],
 } as const satisfies Partial<{ [Model in PrismaModelProperty]: readonly PrismaScalarKeysByModel[Model][] }>;
