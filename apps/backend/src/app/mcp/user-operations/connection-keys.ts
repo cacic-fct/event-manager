@@ -8,7 +8,7 @@ import { assertUserOnboarded } from '../../auth/onboarding';
 import { McpUserConfig, MCP_USER_READ_SCOPE } from './config';
 
 export const MCP_CONNECTION_KEY_PREFIX = 'cacic_mcp_';
-const KEY_TTL_SECONDS = 24 * 60 * 60;
+const KEY_TTL_SECONDS = 60 * 60;
 
 interface ConnectionRecord {
   digest: string;

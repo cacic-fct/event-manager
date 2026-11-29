@@ -25,7 +25,7 @@ import { firstValueFrom } from 'rxjs';
 
 interface McpSetup {
   url: string;
-  oauth: { clientId: string; scope: string } | null;
+  oauth: { automatic: boolean; clientId: string | null; scope: string } | null;
 }
 
 interface McpConnection {
@@ -73,6 +73,7 @@ export class McpConnectionPreferences {
     this.account();
     return null;
   });
+  protected readonly fallbackOpen = signal(false);
   protected readonly busy = signal(false);
   protected readonly message = linkedSignal(() => {
     this.account();

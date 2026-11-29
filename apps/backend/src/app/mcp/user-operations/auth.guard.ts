@@ -85,12 +85,12 @@ export class McpUserAuthGuard implements CanActivate {
   }
 
   private authenticateOAuth(request: AuthenticatedRequest) {
-    if (!this.config.oauthClientId) throw new UnauthorizedException('Use uma chave de acesso criada no aplicativo.');
+    if (!this.config.oauthEnabled) throw new UnauthorizedException('Use uma chave de acesso criada no aplicativo.');
     return authenticateMcpResource(request, this.config, this.auth);
   }
 
   private setChallenge(response: Response): void {
-    if (this.config.oauthClientId) {
+    if (this.config.oauthEnabled) {
       setMcpOAuthChallenge(response, this.config.metadataUrl, MCP_USER_READ_SCOPE);
     } else {
       response.setHeader('WWW-Authenticate', 'Bearer');

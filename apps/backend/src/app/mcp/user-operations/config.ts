@@ -18,15 +18,23 @@ export class McpUserConfig {
     return new URL(MCP_USER_METADATA_PATH, this.resourceUrl).href;
   }
 
-  get allowedClients(): string[] {
-    return (process.env.MCP_USER_ALLOWED_CLIENTS ?? '')
+  get oauthClientId(): string | undefined {
+    return process.env.MCP_USER_ALLOWED_CLIENTS?.trim() || undefined;
+  }
+
+  get cimdClientIds(): string[] {
+    return (process.env.MCP_USER_CIMD_CLIENT_IDS ?? '')
       .split(',')
       .map((value) => value.trim())
       .filter(Boolean);
   }
 
-  get oauthClientId(): string | undefined {
-    return this.allowedClients[0];
+  get allowedClients(): string[] {
+    return this.oauthClientId ? [this.oauthClientId, ...this.cimdClientIds] : this.cimdClientIds;
+  }
+
+  get oauthEnabled(): boolean {
+    return this.allowedClients.length > 0;
   }
 
   get appOrigin(): string {

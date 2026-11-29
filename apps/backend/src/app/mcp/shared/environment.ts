@@ -91,11 +91,39 @@ function validate(config: Record<string, unknown>, errors: string[], surface: st
       }
     }
   }
+  const cimdClients =
+    surface === 'user'
+      ? String(config['MCP_USER_CIMD_CLIENT_IDS'] ?? '')
+          .split(',')
+          .map((value) => value.trim())
+          .filter(Boolean)
+      : [];
+  if (cimdClients.length > 20 || cimdClients.some((client) => !isCimdClientId(client))) {
+    errors.push('MCP_USER_CIMD_CLIENT_IDS must list up to 20 exact HTTPS client metadata document URLs.');
+  }
   if (
-    (surface === 'admin' || clients.length) &&
+    (surface === 'admin' || clients.length || cimdClients.length) &&
     config['NODE_ENV'] === 'production' &&
     !String(config['KEYCLOAK_REALM_URL'] ?? '').startsWith('https://')
   ) {
     errors.push('MCP requires an HTTPS Keycloak issuer in production.');
+  }
+}
+
+function isCimdClientId(client: string): boolean {
+  try {
+    const url = new URL(client);
+    return (
+      url.href === client &&
+      url.protocol === 'https:' &&
+      url.pathname !== '/' &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      !url.hostname.includes('*')
+    );
+  } catch {
+    return false;
   }
 }

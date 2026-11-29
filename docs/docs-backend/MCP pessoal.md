@@ -10,13 +10,11 @@ O transporte é Streamable HTTP sem sessões persistentes. Consultas públicas f
 
 ## Conectar um cliente MCP
 
-1. Abra **Preferências → Conectar assistente via MCP** no CACiC Eventos e copie o endereço do servidor.
-2. No seu assistente, adicione um servidor MCP remoto do tipo **HTTP (Streamable HTTP)** e cole o endereço. Com isso, o assistente já pode consultar informações públicas.
-3. Para consultar suas inscrições, presenças e certificados, entre na sua conta e escolha **Criar chave de acesso**. Copie a chave para o campo de token do assistente. Se ele pedir um cabeçalho de autorização, a tela também oferece o valor completo para copiar.
+1. Abra **Preferências → Conectar assistente via MCP** no CACiC Eventos e copie o endereço.
+2. No assistente, adicione um servidor MCP remoto do tipo **HTTP (Streamable HTTP)**. Cole o endereço uma única vez. As ferramentas públicas funcionam sem login.
+3. Para ler seus dados, inicie a conexão pelo assistente e entre no CACiC na página que ele abrir. Confira o aplicativo e conceda o acesso de leitura. O assistente cadastra seu próprio cliente OAuth usando o documento de metadados, sem pedir um ID ao usuário.
 
-A chave dá acesso somente às ferramentas de leitura do MCP pessoal. Ela fica visível uma vez, vale por até 24 horas e perde a validade ao sair da sessão em que foi criada. Use **Desativar chave** para cortar o acesso antes disso. Se quiser conferir qual conta está conectada, peça ao assistente para consultar seu perfil com a ferramenta `me`.
-
-O fluxo de chave funciona com clientes Streamable HTTP que aceitam um token ou o cabeçalho `Authorization: Bearer <chave>`. Quando o ambiente oferece OAuth direto, a tela também mostra o único ID já configurado para clientes compatíveis com esse método.
+Se o assistente não completar o login, abra **Meu assistente não consegue entrar pelo CACiC** em Preferências. Crie a chave temporária e cole no campo de token do assistente. A chave aparece uma vez, vale por até uma hora, perde a validade no fim da sessão e pode ser desativada na mesma tela.
 
 ## Escopo e cobertura
 
@@ -64,6 +62,7 @@ A superfície vem desabilitada. Exemplo local:
 MCP_USER_ENABLED=true
 MCP_USER_RESOURCE_URL=http://localhost:3000/api/mcp/user
 MCP_USER_ALLOWED_CLIENTS=
+MCP_USER_CIMD_CLIENT_IDS=
 MCP_USER_ALLOWED_ORIGINS=
 ```
 
@@ -71,18 +70,23 @@ Em produção, configure HTTPS e a URL externa exata. `MCP_USER_ALLOWED_ORIGINS`
 
 As chaves usam a sessão já existente do aplicativo. O Redis armazena o hash da chave e a referência à sessão, com expiração. Cada sessão pode ter uma chave ativa. A sessão, o cadastro e a elegibilidade da conta são revalidados a cada consulta pessoal. Não há cadastro adicional no Keycloak para esse método.
 
-Para habilitar OAuth direto, informe exatamente um ID em `MCP_USER_ALLOWED_CLIENTS`. O realm local contém `cacic-event-manager-user-mcp-dev`, com Authorization Code, PKCE S256, consentimento, token de até 300 segundos, identidade mínima e scope opcional `mcp:user:read`. O cliente pessoal permite mapear o papel `access` do CACiC Eventos quando já concedido à conta. O audience mapper aponta somente para `http://localhost:3000/api/mcp/user`. Esse arquivo configura um realm novo; não altera automaticamente um Keycloak existente.
+### OAuth com cadastro automático
 
-Para configurar outro ambiente, siga o procedimento de cliente dedicado em [MCP administrativo](MCP%20administrativo.md), substituindo o cliente, a audiência e o scope pelos valores pessoais. Limite o mapeamento de papéis do cliente pessoal a `access` em `cacic-event-manager`. Reserve os scopes de propostas para o cliente administrativo. Registre apenas os callbacks exatos usados pelo cliente real. A configuração do issuer, sessão humana, onboarding e validação JWT reutiliza a implementação administrativa.
+O Keycloak 26.7.5 usa seu suporte nativo a documentos de metadados do cliente (CIMD). O Compose do Keycloak habilita `cimd`. A política em `docker/keycloak/mcp-cimd/client-policy.json` define os domínios HTTPS confiáveis e as origens dos callbacks publicados pelo VS Code e pelo Claude Code. O backend admite apenas os IDs HTTPS exatos em `MCP_USER_CIMD_CLIENT_IDS`.
+
+No realm `cacic-sso`, mantenha `mcp-user-identity` e `mcp:user:read` fora dos escopos padrão e opcionais globais do realm. Use os mapeadores de `docker/keycloak/cacic-sso-realm.json` e configure a audiência externa exata em `mcp:user:read`.
+
+O Keycloak cadastra o cliente a partir do documento de metadados no primeiro pedido de autorização. Antes de disponibilizar a integração, autorize uma vez cada cliente aprovado no console. Atribua `mcp-user-identity` como escopo padrão e `mcp:user:read` como opcional. Restrinja a emissão de papéis ao `access` já concedido, desabilite **Full scope allowed**, exija consentimento e PKCE S256, e limite o access token a cinco minutos. Remova os demais escopos atribuídos ao cliente. Cada usuário conecta pelo endereço do servidor e confirma o acesso no navegador.
+
+O backend ainda aceita um cliente OAuth pré-cadastrado opcional em `MCP_USER_ALLOWED_CLIENTS`. O realm de desenvolvimento oferece `cacic-event-manager-user-mcp-dev` para esse caminho.
 
 O proxy precisa encaminhar `/api/mcp/user` e seus subcaminhos ao backend. Quando OAuth direto está habilitado, encaminhe também `/.well-known/oauth-protected-resource/api/mcp/user`. O Compose já inclui a rota de metadados. O cliente descobre o issuer e `mcp:user:read` nesse documento; a autorização final continua no recurso MCP.
 
 ## Verificação após publicação
 
-1. Em **Preferências → Conectar assistente via MCP**, copie o endereço, adicione o servidor ao cliente e execute `publicPlatformStats` sem credenciais.
-2. Entre no CACiC Eventos, gere uma chave e configure o cliente. Rode `me` e confirme a própria identidade. Para verificar concessões, compare o resultado de `evaluateCurrentUserPermissions` com o aplicativo para a mesma conta.
-3. Desative a chave no aplicativo e confirme que o cliente perde o acesso pessoal. Verifique também que as ferramentas públicas funcionam com a configuração sem credenciais.
-4. Se o ambiente oferece OAuth direto, abra os metadados do recurso, confira o emissor, a URL externa e `mcp:user:read`. Repita `me` com o cliente configurado para testar login e consentimento.
+1. Em **Preferências → Conectar assistente via MCP**, copie o endereço e adicione o servidor ao assistente. Execute `publicPlatformStats` sem credenciais.
+2. Com um cliente CIMD novo, rode `me`. Verifique a descoberta, o cadastro automático, o consentimento pelo CACiC e a própria identidade no resultado. Confira que o token é destinado apenas à URL do MCP pessoal e tem `mcp:user:read`.
+3. Teste a alternativa por chave temporária em Preferências. Rode `me`, desative a chave e confirme que o cliente perde acesso pessoal.
 
 ## Verificação local
 

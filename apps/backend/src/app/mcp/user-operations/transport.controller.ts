@@ -147,7 +147,7 @@ export class McpUserMetadataController {
     },
   })
   metadata(@Res({ passthrough: true }) response: Response) {
-    if (!this.config.oauthClientId) throw new NotFoundException();
+    if (!this.config.oauthEnabled) throw new NotFoundException();
     return mcpProtectedResourceMetadata(response, this.config, this.auth, [MCP_USER_READ_SCOPE], 'CACiC Eventos MCP');
   }
 }

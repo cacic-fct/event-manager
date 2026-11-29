@@ -52,7 +52,13 @@ describe('user MCP HTTP through the official SDK transport', () => {
     metadataUrl: '',
     appOrigin: '',
     oauthClientId: 'user-client' as string | undefined,
-    allowedClients: ['user-client'],
+    cimdClientIds: [] as string[],
+    get oauthEnabled() {
+      return Boolean(this.oauthClientId || this.cimdClientIds.length);
+    },
+    get allowedClients() {
+      return this.oauthClientId ? [this.oauthClientId, ...this.cimdClientIds] : this.cimdClientIds;
+    },
     allowedOrigins: new Set<string>(),
   };
   const auth = {
@@ -126,6 +132,7 @@ describe('user MCP HTTP through the official SDK transport', () => {
     jest.clearAllMocks();
     config.enabled = true;
     config.oauthClientId = 'user-client';
+    config.cimdClientIds = [];
     records.clear();
     auth.authenticateSession.mockResolvedValue({
       ...actor('openid'),
@@ -157,6 +164,20 @@ describe('user MCP HTTP through the official SDK transport', () => {
     const data = text.split('\n').find((line) => line.startsWith('data: '));
     return JSON.parse(data ? data.slice(6) : text) as { result: { isError?: boolean; structuredContent?: unknown } };
   }
+
+  it('advertises OAuth discovery and no manual client ID when registration is automatic', async () => {
+    config.oauthClientId = undefined;
+    config.cimdClientIds = ['https://assistant.example/client-metadata.json'];
+    const setup = await fetch(`${config.resourceUrl}/setup`);
+    expect(await setup.json()).toEqual({
+      url: config.resourceUrl,
+      oauth: { automatic: true, clientId: null, scope: 'mcp:user:read' },
+    });
+    expect((await fetch(config.metadataUrl)).status).toBe(200);
+    const response = await post(call('me'));
+    expect(response.status).toBe(401);
+    expect(response.headers.get('WWW-Authenticate')).toContain(config.metadataUrl);
+  });
 
   it('lets a signed-in user connect and revoke a personal key without a separate OAuth client', async () => {
     config.oauthClientId = undefined;
@@ -235,7 +256,10 @@ describe('user MCP HTTP through the official SDK transport', () => {
     );
   });
 
-  it('verifies a signed resource token against issuer JWKS before a personal tool call', async () => {
+  it('requires an approved CIMD client and exact resource on a signed personal access token', async () => {
+    const clientId = 'https://assistant.example/client-metadata.json';
+    config.oauthClientId = undefined;
+    config.cimdClientIds = [clientId];
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const kid = 'personal-resource-test';
     const issuer = `${origin}/test-issuer`;
@@ -253,12 +277,12 @@ describe('user MCP HTTP through the official SDK transport', () => {
 
     const now = Math.floor(Date.now() / 1000);
     const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-    const tokenFor = (audience: string) => {
+    const tokenFor = (audience: string, authorizedParty = clientId) => {
       const header = encode({ alg: 'RS256', kid });
       const claims = encode({
         iss: issuer,
         aud: audience,
-        azp: 'user-client',
+        azp: authorizedParty,
         sub: 'reader',
         sid: 'test-session',
         typ: 'Bearer',
@@ -271,10 +295,17 @@ describe('user MCP HTTP through the official SDK transport', () => {
       return `${signed}.${sign('RSA-SHA256', Buffer.from(signed), privateKey).toString('base64url')}`;
     };
     const authenticate = verifier.authenticateMcpAccessToken.bind(verifier);
-    auth.authenticateMcpAccessToken.mockImplementationOnce(authenticate).mockImplementationOnce(authenticate);
+    auth.authenticateMcpAccessToken
+      .mockImplementationOnce(authenticate)
+      .mockImplementationOnce(authenticate)
+      .mockImplementationOnce(authenticate);
 
     const wrongResource = await post(call('me'), { Authorization: `Bearer ${tokenFor(origin + '/api/mcp/admin')}` });
     expect(wrongResource.status).toBe(401);
+    const wrongClient = await post(call('me'), {
+      Authorization: `Bearer ${tokenFor(config.resourceUrl, 'https://assistant.example/other-client.json')}`,
+    });
+    expect(wrongClient.status).toBe(401);
     expect(bridge.execute).not.toHaveBeenCalled();
 
     const validResource = await post(call('me'), { Authorization: `Bearer ${tokenFor(config.resourceUrl)}` });

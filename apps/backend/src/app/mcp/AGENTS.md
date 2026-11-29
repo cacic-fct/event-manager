@@ -8,7 +8,7 @@
 
 ## User surface
 
-- `user-operations/` owns `/api/mcp/user`, its exact resource audience, `mcp:user:read`, client allowlist and explicit public/user operation catalogs. Direct OAuth is optional and accepts one configured client. Anonymous requests may call public tools; authenticated personal tools never accept an arbitrary owner. Public tools select anonymous audience even with OAuth.
+- `user-operations/` owns `/api/mcp/user`, its exact resource audience, `mcp:user:read`, client allowlist and explicit public/user operation catalogs. Automatic OAuth uses exact configured HTTPS client metadata IDs and the dedicated Keycloak policy. A single static OAuth client can also be configured. Anonymous requests may call public tools; authenticated personal tools never accept an arbitrary owner. Public tools select anonymous audience even with OAuth.
 - Reuse `shared/read-context.ts` for user read-only execution, internal request identity, database protection and side-effect-free current-user resolution. Never enter `adminMcpExecution` for a user tool. Reuse owning resolvers/services and the shared GraphQL preparation/transport helpers.
 - Every operation needs an explicit independent quota and rationale. Charge it before streaming the MCP response. Keep the source/schema/HTTP coverage tests current; session/credential/static/M2M/admin routes require an explicit classification rather than silent omission.
 - Keep connection key issuance on the authenticated application route, with exact app-origin validation. Bind keys to the issuing session and MCP resource, store only their digests, and recheck the current session and account before each personal call. Never expose connection management as an MCP tool.

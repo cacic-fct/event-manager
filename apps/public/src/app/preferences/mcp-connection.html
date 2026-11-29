@@ -24,12 +24,22 @@
       <mat-icon>content_copy</mat-icon>
       Copiar endereço
     </button>
-    <p>Com o endereço, seu assistente já pode consultar informações públicas.</p>
+    @if (setup.value().oauth?.automatic) {
+    <p>
+      Para consultar suas inscrições, presenças e certificados, conecte pelo assistente e entre no CACiC quando ele
+      abrir a página de login.
+    </p>
+    } @else if (setup.value().oauth) {
+    <p>Se o seu assistente já está configurado para entrar pelo CACiC, conecte por lá e siga o login no navegador.</p>
+    }
+    <p>As informações públicas podem ser consultadas sem entrar na conta.</p>
   </section>
 
-  <section aria-labelledby="personal-heading">
-    <h2 id="personal-heading">Consultar minhas informações</h2>
-    @if (!auth.initialized()) {
+  <details #fallback (toggle)="fallbackOpen.set(fallback.open)">
+    <summary>
+      {{ setup.value().oauth ? 'Meu assistente não consegue entrar pelo CACiC' : 'Acessar com chave temporária' }}
+    </summary>
+    @if (fallbackOpen()) { @if (!auth.initialized()) {
     <p role="status">Verificando sua conta…</p>
     } @else if (!auth.isAuthenticated()) {
     <p>Entre para criar uma chave que permite ao assistente consultar suas inscrições, presenças e certificados.</p>
@@ -70,35 +80,35 @@
     }
     <button matButton="outlined" type="button" [disabled]="busy()" (click)="revokeKey()">Desativar chave</button>
     } @else {
-    <p>A chave dá acesso de leitura por até 24 horas. Compartilhe apenas com o assistente que você quer conectar.</p>
+    <p>A chave dá acesso de leitura por até uma hora. Compartilhe apenas com o assistente que você quer conectar.</p>
     <button #createButton matButton="filled" type="button" [disabled]="busy()" (click)="createKey()">
       Criar chave de acesso
     </button>
     } } @else {
     <p role="alert">Não foi possível verificar sua chave.</p>
     <button matButton="outlined" type="button" (click)="status.reload()">Tentar novamente</button>
-    }
-  </section>
+    } }
+  </details>
 
-  @if (setup.value().oauth; as oauth) {
+  @if (setup.value().oauth; as oauth) { @if (oauth.clientId; as clientId) {
   <details>
-    <summary>Meu assistente pede login pelo navegador</summary>
+    <summary>Configuração manual do OAuth</summary>
     <p>
       Se o assistente aceitar um cliente OAuth pré-configurado, use o ID com o escopo <code>{{ oauth.scope }}</code>.
     </p>
     <mat-form-field appearance="outline">
       <mat-label>ID do cliente</mat-label>
-      <input matInput readonly [value]="oauth.clientId" />
+      <input matInput readonly [value]="clientId" />
     </mat-form-field>
     <button
       matButton="outlined"
       type="button"
-      [cdkCopyToClipboard]="oauth.clientId"
+      [cdkCopyToClipboard]="clientId"
       (cdkCopyToClipboardCopied)="copied($event, 'ID')">
       Copiar ID
     </button>
   </details>
-  } } @else if (unavailable()) {
+  } } } @else if (unavailable()) {
   <p role="status">A conexão com assistentes ainda não está disponível neste ambiente.</p>
   } @else {
   <p role="alert">Não foi possível carregar o endereço do servidor.</p>

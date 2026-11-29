@@ -33,6 +33,9 @@ describe('user MCP environment and local OAuth setup', () => {
     { MCP_USER_ALLOWED_ORIGINS: 'https://*.example.test' },
     { MCP_USER_ALLOWED_CLIENTS: 'cacic-event-manager' },
     { MCP_USER_ALLOWED_CLIENTS: 'first,second' },
+    { MCP_USER_CIMD_CLIENT_IDS: 'http://assistant.example/client.json' },
+    { MCP_USER_CIMD_CLIENT_IDS: 'https://*.assistant.example/client.json' },
+    { MCP_USER_CIMD_CLIENT_IDS: 'https://assistant.example/client.json?discovery=1' },
     { MCP_USER_ENABLED: 'yes' },
   ])('rejects insecure or incompatible user configuration: %j', (change) => {
     const errors: string[] = [];

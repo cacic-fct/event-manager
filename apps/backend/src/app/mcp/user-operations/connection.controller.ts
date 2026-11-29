@@ -42,7 +42,13 @@ export class McpUserConnectionController {
     if (!this.config.enabled) throw new NotFoundException();
     return {
       url: this.config.resourceUrl,
-      oauth: this.config.oauthClientId ? { clientId: this.config.oauthClientId, scope: MCP_USER_READ_SCOPE } : null,
+      oauth: this.config.oauthEnabled
+        ? {
+            automatic: this.config.cimdClientIds.length > 0,
+            clientId: this.config.oauthClientId ?? null,
+            scope: MCP_USER_READ_SCOPE,
+          }
+        : null,
     };
   }
 
