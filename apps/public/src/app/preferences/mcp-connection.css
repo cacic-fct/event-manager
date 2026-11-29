@@ -1,31 +1,61 @@
 .mcp-connection {
-  max-inline-size: 42rem;
-  padding-block: 1.25rem 2rem;
+  max-inline-size: 66rem;
+  padding-block: 2rem;
 }
-
-section + section,
-section + details {
-  margin-block-start: 2rem;
+.workspace {
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  display: grid;
+  gap: 2rem;
 }
-
+.connection-settings,
+app-mcp-personal-access {
+  min-width: 0;
+}
 h2 {
-  margin-block: 0 0.75rem;
+  margin: 0 0 0.625rem;
   font: var(--mat-sys-title-large);
 }
-
 p {
   line-height: 1.5;
 }
-
 mat-form-field {
   display: block;
   width: 100%;
+  margin-block: 1rem 0.75rem;
 }
-
 details {
-  margin-block: 1rem;
+  margin-block: 0.75rem;
 }
-
+.connection-settings > details {
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+  margin: 0;
+}
 summary {
   cursor: pointer;
+  padding-block: 0.875rem;
+  font: var(--mat-sys-label-large);
+}
+summary:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+}
+[role='status']:empty {
+  display: none;
+}
+@media (min-width: 54rem) {
+  .workspace.personal {
+    max-inline-size: none;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 3rem;
+  }
+  .personal .connection-settings {
+    padding-inline-end: 2rem;
+    border-inline-end: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+@media (max-width: 53.99rem) {
+  .personal app-mcp-personal-access {
+    border-block-start: 1px solid var(--mat-sys-outline-variant);
+    padding-block-start: 1.5rem;
+  }
 }

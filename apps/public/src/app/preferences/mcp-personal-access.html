@@ -1,0 +1,82 @@
+<section aria-label="Permissões do assistente">
+  @if (settings.isLoading()) {
+  <p role="status">Carregando permissões…</p>
+  } @else if (settings.hasValue()) {
+  <app-mcp-permission-picker [saved]="settings.value()" [busy]="busy()" (save)="save($event)" />
+  } @else {
+  <p role="alert">Não foi possível carregar suas permissões.</p>
+  <button matButton="outlined" (click)="settings.reload()">Tentar novamente</button>
+  }
+</section>
+<section aria-labelledby="queue-heading">
+  <header>
+    <h2 id="queue-heading" #queueHeading tabindex="-1">Propostas do assistente</h2>
+    <button matIconButton aria-label="Atualizar propostas" [disabled]="busy() || queue.isLoading()" (click)="refresh()">
+      <mat-icon>refresh</mat-icon>
+    </button>
+  </header>
+  @if (queue.isLoading()) {
+  <p role="status">Carregando propostas…</p>
+  } @else if (queue.hasValue()) { @for (item of queue.value().items; track item.id) {
+  <details (toggle)="!record.open && review()?.proposalId === item.id && review.set(null)" #record>
+    <summary>
+      <span class="identity"
+        ><strong>{{ item.title }}</strong
+        ><small>{{ item.clientId }} • {{ item.createdAt | date: 'dd/MM/yyyy, HH:mm' }}</small></span
+      >
+      <span class="state">{{ labels[item.state] }}</span><mat-icon>expand_more</mat-icon>
+    </summary>
+    <div class="detail">
+      <app-review-text-comparison
+        beforeLabel="Situação atual"
+        afterLabel="Alteração proposta"
+        [before]="value(item.currentValues)"
+        [after]="value(item.arguments)"
+        emptyLabel="Sem dados disponíveis." />
+      @if (item.arguments['file']) {
+      <a matButton="outlined" [href]="proposalUrl(item) + '/file'" target="_blank" rel="noopener">
+        <mat-icon>open_in_new</mat-icon>Conferir arquivo enviado
+      </a>
+      } @if (item.state === 'PENDING') {
+      <small>Válida até {{ item.expiresAt | date: 'dd/MM/yyyy, HH:mm' }}.</small>
+      @if (item.unavailableReason) {
+      <p>{{ item.unavailableReason }}</p>
+      } @if (review()?.proposalId === item.id) {
+      <p>Ao confirmar, você autoriza o assistente a aplicar a alteração acima.</p>
+      <div class="actions">
+        <button
+          #confirmButton
+          matButton="filled"
+          [disabled]="busy() || !item.canApprove"
+          (click)="decide(item, 'APPROVE')">
+          Confirmar aprovação
+        </button>
+        <button matButton [disabled]="busy()" (click)="review.set(null)">Voltar</button>
+      </div>
+      } @else {
+      <div class="actions">
+        <button matButton="filled" [disabled]="busy() || !item.canApprove" (click)="prepare(item)">
+          Revisar para aprovar
+        </button>
+        <button matButton="outlined" [disabled]="busy()" (click)="decide(item, 'REJECT')">Recusar proposta</button>
+      </div>
+      } }
+    </div>
+  </details>
+  } @empty {
+  <p class="empty">Nenhuma proposta por aqui. As alterações enviadas para sua revisão aparecerão aqui.</p>
+  } @if (page() || queue.value().hasMore) {
+  <nav aria-label="Páginas de propostas">
+    <button matButton [disabled]="busy() || !page()" (click)="changePage(page() - 1)">Anterior</button>
+    <span>Página {{ page() + 1 }}</span>
+    <button matButton [disabled]="busy() || !queue.value().hasMore" (click)="changePage(page() + 1)">Próxima</button>
+  </nav>
+  } } @else {
+  <p role="alert">Não foi possível carregar as propostas.</p>
+  <button matButton="outlined" (click)="refresh()">Tentar novamente</button>
+  }
+</section>
+@if (error()) {
+<p #alert role="alert" tabindex="-1">{{ error() }}</p>
+}
+<p role="status">{{ result() }}</p>

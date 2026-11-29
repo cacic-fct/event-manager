@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 export const MCP_USER_PATH = '/api/mcp/user';
 export const MCP_USER_METADATA_PATH = '/.well-known/oauth-protected-resource/api/mcp/user';
 export const MCP_USER_READ_SCOPE = 'mcp:user:read';
+export const MCP_USER_WRITE_SCOPE = 'mcp:user:write';
 
 @Injectable()
 export class McpUserConfig {

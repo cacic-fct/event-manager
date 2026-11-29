@@ -109,6 +109,21 @@ describe('MCP response delivery and individual quotas with real Redis', () => {
     await expect(uploads.consume('owner', ref.uploadId)).rejects.toThrow();
   });
 
+  it('lets human review inspect exactly the immutable write bytes without consuming them', async () => {
+    const owner = JSON.stringify(['user-write', 'resource', 'user', 'client']);
+    const otherClient = JSON.stringify(['user-write', 'resource', 'user', 'other-client']);
+    const bytes = Buffer.from('synthetic immutable uploaded image');
+    const ref = await uploads.begin(owner, bytes.length, sha256(bytes));
+    await uploads.append(owner, ref.uploadId, 0, bytes.toString('base64'));
+    await expect(uploads.read(otherClient, ref.uploadId)).rejects.toThrow();
+    expect(await uploads.read(owner, ref.uploadId)).toEqual(bytes);
+    expect(await uploads.read(owner, ref.uploadId)).toEqual(bytes);
+    await expect(
+      uploads.append(owner, ref.uploadId, bytes.length, Buffer.from('changed').toString('base64')),
+    ).rejects.toThrow();
+    expect(await uploads.read(owner, ref.uploadId)).toEqual(bytes);
+  });
+
   it('rejects incomplete files, mismatched hashes, invalid base64 and oversized appends', async () => {
     const pdf = Buffer.from('%PDF-1.7\nexample');
     const ref = await uploads.begin('owner', pdf.length, '0'.repeat(64));

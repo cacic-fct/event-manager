@@ -1,5 +1,11 @@
+import {
+  mcpApplyExecution,
+  runMcpApplyContext,
+  userMcpSnapshotTransaction,
+  userMcpDomainTransaction,
+  userMcpWriteExecution,
+} from '../mcp/shared/write-context';
 import { mcpReadExecution, runMcpReadContext } from '../mcp/shared/read-context';
-import { adminMcpExecution } from '../mcp/admin-operations/execution-context';
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { mcpReadOnlyExtension } from '../mcp/shared/read-only-prisma';
@@ -22,7 +28,14 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const scoped = this.$extends(audiencePrismaExtension).$extends(mcpReadOnlyExtension);
     return new Proxy(this, {
       get(target, property, receiver) {
-        const adminExecution = adminMcpExecution.getStore();
+        const snapshot = userMcpSnapshotTransaction.getStore() ?? userMcpDomainTransaction.getStore();
+        if (snapshot) {
+          if (property === '$transaction')
+            return (work: ((tx: Prisma.TransactionClient) => Promise<unknown>) | Promise<unknown>[]) =>
+              Array.isArray(work) ? Promise.all(work) : work(snapshot);
+          return Reflect.get(snapshot, property);
+        }
+        const adminExecution = mcpApplyExecution();
         const execution = adminExecution ?? mcpReadExecution();
         if (
           execution?.phase === 'read' &&
@@ -64,23 +77,29 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           return <T>(operation: (tx: Prisma.TransactionClient) => Promise<T>, options?: object): Promise<T> => {
             if (typeof operation !== 'function')
               throw new BadRequestException('Esta operação exige uma transação de domínio revisável.');
-            return run((tx) => {
-              const transactionAudit: NonNullable<typeof adminExecution.transactionAudit> = {
-                businessWrites: false,
-                recorded: false,
-              };
-              return adminMcpExecution.run({ ...adminExecution, inTransaction: true, transactionAudit }, async () => {
-                await adminMcpExecution.run(
-                  { ...adminExecution, inTransaction: true, transactionAudit, trustedRawRead: true },
-                  () => adminExecution.beforeTransaction?.(tx),
-                );
-                const result = await operation(tx);
-                if (transactionAudit.businessWrites && !transactionAudit.recorded && !transactionAudit.validatedNoop) {
-                  throw new BadRequestException('A alteração não possui auditoria transacional verificável.');
-                }
-                return result;
-              });
-            }, options);
+            return run(
+              (tx) => {
+                const transactionAudit: NonNullable<typeof adminExecution.transactionAudit> = {
+                  businessWrites: false,
+                  recorded: false,
+                };
+                return runMcpApplyContext({ inTransaction: true, transactionAudit }, async () => {
+                  await runMcpApplyContext({ inTransaction: true, transactionAudit, trustedRawRead: true }, () =>
+                    adminExecution.beforeTransaction?.(tx),
+                  );
+                  const result = await operation(tx);
+                  if (
+                    transactionAudit.businessWrites &&
+                    !transactionAudit.recorded &&
+                    !transactionAudit.validatedNoop
+                  ) {
+                    throw new BadRequestException('A alteração não possui auditoria transacional verificável.');
+                  }
+                  return result;
+                });
+              },
+              userMcpWriteExecution.getStore() ? { ...options, isolationLevel: 'Serializable' } : options,
+            );
           };
         }
 

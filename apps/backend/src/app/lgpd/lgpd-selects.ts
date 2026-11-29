@@ -266,3 +266,23 @@ export const LGPD_MCP_COMMAND_SELECT = {
   approvedById: true,
   approvedByName: true,
 } satisfies Prisma.McpAdminCommandSelect;
+
+export const LGPD_MCP_USER_SETTINGS_SELECT = {
+  userId: true,
+  mode: true,
+  operationModes: true,
+  version: true,
+  responsibilityAcknowledgedAt: true,
+  updatedAt: true,
+} satisfies Prisma.McpUserSettingsSelect;
+
+export const LGPD_MCP_USER_COMMAND_SELECT = {
+  id: true,
+  userId: true,
+  clientId: true,
+  operation: true,
+  state: true,
+  createdAt: true,
+  expiresAt: true,
+  decidedAt: true,
+} satisfies Prisma.McpUserCommandSelect;

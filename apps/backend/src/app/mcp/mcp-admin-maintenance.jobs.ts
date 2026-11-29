@@ -1,3 +1,4 @@
+import { UserMcpWriteService } from './user-operations/write-service';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { type Job, Queue } from 'bullmq';
@@ -35,6 +36,7 @@ export class McpAdminMaintenanceProcessor extends WorkerHost {
   constructor(
     private readonly maintenance: McpAdminMaintenanceService,
     private readonly commands: AdminMcpCommandService,
+    private readonly userCommands: UserMcpWriteService,
   ) {
     super();
   }
@@ -42,6 +44,7 @@ export class McpAdminMaintenanceProcessor extends WorkerHost {
   async process(job: Job): Promise<void> {
     if (job.name !== MAINTENANCE_JOB) throw new Error('Unsupported MCP maintenance job.');
     await this.commands.recoverInterrupted();
+    await this.userCommands.maintain();
     await this.maintenance.flush();
     await this.maintenance.prune();
   }

@@ -1,3 +1,4 @@
+import { userMcpWriteExecution } from './write-context';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { adminMcpExecution, trustedAdminMcpPrincipal } from '../admin-operations/execution-context';
@@ -21,11 +22,11 @@ export function mcpReadExecution(): McpReadExecution | undefined {
 }
 
 export function isMcpExecution(): boolean {
-  return !!adminMcpExecution.getStore() || !!userMcpReadExecution.getStore();
+  return !!adminMcpExecution.getStore() || !!userMcpReadExecution.getStore() || !!userMcpWriteExecution.getStore();
 }
 
 export function trustedMcpPrincipal(request: object): AuthenticatedUser | undefined {
-  const read = userMcpReadExecution.getStore();
+  const read = userMcpReadExecution.getStore() ?? userMcpWriteExecution.getStore();
   return trustedAdminMcpPrincipal(request) ?? (read?.request === request ? read.user : undefined);
 }
 

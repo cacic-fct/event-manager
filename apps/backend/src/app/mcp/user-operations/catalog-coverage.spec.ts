@@ -1,3 +1,6 @@
+import { USER_MCP_WRITE_OPERATIONS } from './write-catalog';
+import { USER_MCP_REST_WRITES } from './write-rest-catalog';
+import { USER_MCP_ADMINISTRATIVE_MUTATIONS } from './write-coverage';
 import { USER_MCP_ADMINISTRATIVE_QUERIES } from './graphql-coverage';
 import { USER_MCP_HTTP_READ_EQUIVALENTS, USER_MCP_HTTP_READ_EXCLUSIONS } from './rest-coverage';
 import { USER_MCP_LABELS } from './labels';
@@ -23,6 +26,7 @@ function fieldName(method: ts.MethodDeclaration, expression: ts.CallExpression):
 describe('user MCP operation inventory', () => {
   it('covers every public operation and every user read in the backend source', () => {
     const queries = new Set<string>();
+    const mutations = new Set<string>();
     const publicOperations = new Set<string>();
     const inspect = (directory: string) => {
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -46,6 +50,7 @@ describe('user MCP operation inventory', () => {
                 if (!['Query', 'Mutation'].includes(kind)) continue;
                 const name = fieldName(method, expression);
                 if (kind === 'Query') queries.add(name);
+                if (kind === 'Mutation') mutations.add(name);
                 if (methodPublic) publicOperations.add(name);
               }
             }
@@ -56,6 +61,13 @@ describe('user MCP operation inventory', () => {
       }
     };
     inspect(resolve(process.cwd(), 'src/app'));
+    expect([...mutations].sort()).toEqual(
+      [
+        ...USER_MCP_WRITE_OPERATIONS.map((item) => item.field),
+        ...USER_MCP_ADMINISTRATIVE_MUTATIONS,
+        ...USER_MCP_OPERATIONS.filter((item) => item.kind === 'mutation').map((item) => item.field),
+      ].sort(),
+    );
     const catalogQueries = USER_MCP_OPERATIONS.filter((item) => item.kind === 'query').map((item) => item.field);
     expect([...queries].sort()).toEqual([...catalogQueries, ...USER_MCP_ADMINISTRATIVE_QUERIES].sort());
     expect([...publicOperations].sort()).toEqual(
@@ -66,16 +78,21 @@ describe('user MCP operation inventory', () => {
   });
 
   it('requires an independent reviewed quota for every operation and excludes credentials from projections', () => {
-    const all = [...USER_MCP_OPERATIONS, ...USER_MCP_REST_OPERATIONS];
+    const all = [
+      ...USER_MCP_OPERATIONS,
+      ...USER_MCP_REST_OPERATIONS,
+      ...USER_MCP_WRITE_OPERATIONS,
+      ...USER_MCP_REST_WRITES,
+    ];
     expect(new Set(all.map((item) => item.field)).size).toBe(all.length);
     expect(new Set(all.map((item) => item.policy.name)).size).toBe(all.length);
     for (const item of all) {
-      expect(USER_MCP_LABELS[item.field]).toBeDefined();
+      expect('title' in item ? item.title : USER_MCP_LABELS[item.field]).toBeDefined();
       expect(item.policy.maxAttempts).toBeGreaterThan(0);
       expect(item.policy.windowMs).toBeGreaterThan(0);
       expect(item.rateLimitReason.length).toBeGreaterThan(20);
     }
-    for (const item of USER_MCP_OPERATIONS) {
+    for (const item of [...USER_MCP_OPERATIONS, ...USER_MCP_WRITE_OPERATIONS]) {
       expect(item.selection).not.toMatch(
         /\b(token|claims|feedPath|aztecPayload|offlineCollectorCredential|scannerCode)\b/,
       );

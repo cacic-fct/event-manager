@@ -19,7 +19,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
 import { mcpOperationRatePolicy } from '../shared/operation-rate-policy';
 import { assertMcpAccountEligible } from '../shared/principal';
-import { McpUserConfig, MCP_USER_READ_SCOPE } from './config';
+import { McpUserConfig, MCP_USER_READ_SCOPE, MCP_USER_WRITE_SCOPE } from './config';
 import { McpUserConnectionKeys } from './connection-keys';
 
 const CREATE_KEY_POLICY = mcpOperationRatePolicy('user', 'create-connection-key', 5, 300);
@@ -46,7 +46,7 @@ export class McpUserConnectionController {
         ? {
             automatic: this.config.cimdClientIds.length > 0,
             clientId: this.config.oauthClientId ?? null,
-            scope: MCP_USER_READ_SCOPE,
+            scope: `${MCP_USER_READ_SCOPE} ${MCP_USER_WRITE_SCOPE}`,
           }
         : null,
     };

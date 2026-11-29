@@ -1,7 +1,7 @@
 import { assertMcpRawStatement } from './raw-sql-policy';
 import { ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { adminMcpExecution } from '../admin-operations/execution-context';
+import { mcpApplyExecution } from './write-context';
 import { mcpReadExecution } from './read-context';
 
 const raw = new Set(['$queryRaw', '$queryRawUnsafe', '$executeRaw', '$executeRawUnsafe']);
@@ -19,7 +19,7 @@ export const mcpReadOnlyExtension = Prisma.defineExtension({
   name: 'mcp-read-only',
   query: {
     async $allOperations({ model, operation, args, query }) {
-      const execution = adminMcpExecution.getStore();
+      const execution = mcpApplyExecution();
       if (
         execution?.phase === 'apply' &&
         execution.beforeTransaction &&

@@ -5,7 +5,7 @@ import Redis from 'ioredis';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { KeycloakAuthService } from '../../auth/keycloak-auth.service';
 import { assertUserOnboarded } from '../../auth/onboarding';
-import { McpUserConfig, MCP_USER_READ_SCOPE } from './config';
+import { McpUserConfig, MCP_USER_READ_SCOPE, MCP_USER_WRITE_SCOPE } from './config';
 
 export const MCP_CONNECTION_KEY_PREFIX = 'cacic_mcp_';
 const KEY_TTL_SECONDS = 60 * 60;
@@ -65,8 +65,8 @@ export class McpUserConnectionKeys {
       roleSet: new Set(roles),
       permissions: [],
       permissionSet: new Set(),
-      oidcScopes: [MCP_USER_READ_SCOPE],
-      oidcScopeSet: new Set([MCP_USER_READ_SCOPE]),
+      oidcScopes: [MCP_USER_READ_SCOPE, MCP_USER_WRITE_SCOPE],
+      oidcScopeSet: new Set([MCP_USER_READ_SCOPE, MCP_USER_WRITE_SCOPE]),
       scopes: [],
       scopeSet: new Set(),
       claims: { azp: 'personal-connection-key', is_onboarded: user.claims['is_onboarded'] },

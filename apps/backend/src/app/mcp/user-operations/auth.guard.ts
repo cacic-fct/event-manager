@@ -1,3 +1,5 @@
+import { USER_MCP_WRITE_OPERATIONS } from './write-catalog';
+import { USER_MCP_REST_WRITES, USER_MCP_WRITE_FILE_POLICIES } from './write-rest-catalog';
 import {
   type CanActivate,
   type ExecutionContext,
@@ -15,7 +17,7 @@ import { RateLimitService } from '../../rate-limit/rate-limit.service';
 import { authenticateMcpResource, readMcpBearer, setMcpOAuthChallenge } from '../shared/oauth-resource';
 import { assertMcpAccountEligible, withoutMcpBearer } from '../shared/principal';
 import { mcpOperationRatePolicy } from '../shared/operation-rate-policy';
-import { McpUserConfig, MCP_USER_READ_SCOPE } from './config';
+import { McpUserConfig, MCP_USER_READ_SCOPE, MCP_USER_WRITE_SCOPE } from './config';
 import { USER_MCP_OPERATIONS } from './catalog';
 import { USER_MCP_REST_OPERATIONS } from './rest-catalog';
 import { MCP_CONNECTION_KEY_PREFIX, McpUserConnectionKeys } from './connection-keys';
@@ -67,14 +69,35 @@ export class McpUserAuthGuard implements CanActivate {
     const operation = [...USER_MCP_OPERATIONS, ...USER_MCP_REST_OPERATIONS].find(
       (item) => item.field === envelope.tool,
     );
+    const write = [...USER_MCP_WRITE_OPERATIONS, ...USER_MCP_REST_WRITES].find((item) => item.field === envelope.tool);
+    const filePolicy =
+      envelope.tool && Object.hasOwn(USER_MCP_WRITE_FILE_POLICIES, envelope.tool)
+        ? USER_MCP_WRITE_FILE_POLICIES[envelope.tool as keyof typeof USER_MCP_WRITE_FILE_POLICIES]
+        : undefined;
+    if ((write || filePolicy) && !request.user) {
+      this.setChallenge(response);
+      throw new UnauthorizedException('Conecte sua conta para operações pessoais.');
+    }
+    if (
+      (write || (filePolicy && envelope.tool !== 'user_write_status')) &&
+      !request.user?.oidcScopeSet.has(MCP_USER_WRITE_SCOPE)
+    ) {
+      setMcpOAuthChallenge(
+        response,
+        this.config.metadataUrl,
+        `${MCP_USER_READ_SCOPE} ${MCP_USER_WRITE_SCOPE}`,
+        'insufficient_scope',
+      );
+      throw new ForbiddenException('Reconecte o assistente com acesso pessoal de escrita.');
+    }
     if (operation?.access === 'USER' && !request.user) {
       this.setChallenge(response);
       throw new UnauthorizedException('Conecte sua conta para fazer consultas pessoais.');
     }
     await this.limits.assertAllowed({ policy: MCP_USER_PROTOCOL_POLICY, request, response });
-    if (operation || envelope.tool === 'read_user_result') {
+    if (operation || write || filePolicy || envelope.tool === 'read_user_result') {
       await this.limits.assertAllowed({
-        policy: operation?.policy ?? MCP_USER_RESULT_POLICY,
+        policy: operation?.policy ?? write?.policy ?? filePolicy ?? MCP_USER_RESULT_POLICY,
         request,
         response,
         // The service also consumes an account-wide bucket, preventing client rotation bypass.
