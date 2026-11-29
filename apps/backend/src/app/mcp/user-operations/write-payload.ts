@@ -1,27 +1,51 @@
 import { BadRequestException } from '@nestjs/common';
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const localKey = randomBytes(32);
-function key(): Buffer {
-  const secret = process.env.KEYCLOAK_CLIENT_SECRET?.trim();
-  if (!secret && process.env.NODE_ENV === 'production') throw new Error('MCP payload encryption key unavailable.');
-  return Buffer.from(hkdfSync('sha256', secret || localKey, '', 'personal-mcp-command-v1', 32));
+function payloadKeys(): { active: string; keys: Record<string, string> } {
+  const active = process.env.MCP_USER_PAYLOAD_KEY_ID?.trim() || 'v1';
+  const configured = process.env.MCP_USER_PAYLOAD_KEYS;
+  if (!configured) {
+    if (process.env.NODE_ENV === 'production') throw new Error('MCP payload encryption key unavailable.');
+    return { active, keys: { [active]: localKey.toString('base64') } };
+  }
+  const value: unknown = JSON.parse(configured);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid MCP payload keyring.');
+  const keys: Record<string, string> = {};
+  for (const [id, encoded] of Object.entries(value)) {
+    if (
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
+      typeof encoded !== 'string' ||
+      Buffer.from(encoded, 'base64').length !== 32 ||
+      Buffer.from(encoded, 'base64').toString('base64') !== encoded
+    )
+      throw new Error('Invalid MCP payload keyring.');
+    keys[id] = encoded;
+  }
+  if (!keys[active]) throw new Error('Active MCP payload encryption key unavailable.');
+  return { active, keys };
 }
 
-// Includes the owner/resource as authenticated data: ciphertext cannot be moved between accounts.
+// Includes owner/resource and the key version as authenticated data.
 export function protectUserMcpPayload(owner: string, value: unknown): string {
+  const { active, keys } = payloadKeys();
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key(), iv);
-  cipher.setAAD(Buffer.from(owner));
+  const cipher = createCipheriv('aes-256-gcm', Buffer.from(keys[active], 'base64'), iv);
+  cipher.setAAD(Buffer.from(JSON.stringify([owner, active])));
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
-  return [iv, cipher.getAuthTag(), encrypted].map((part) => part.toString('base64url')).join('.');
+  return ['v1', active, ...[iv, cipher.getAuthTag(), encrypted].map((part) => part.toString('base64url'))].join('.');
 }
 
 export function revealUserMcpPayload<T>(owner: string, value: string): T {
   try {
-    const [iv, tag, encrypted] = value.split('.').map((part) => Buffer.from(part, 'base64url'));
-    const decipher = createDecipheriv('aes-256-gcm', key(), iv);
-    decipher.setAAD(Buffer.from(owner));
+    const parts = value.split('.');
+    const [version, id, ...encodedParts] = parts;
+    if (parts.length !== 5 || version !== 'v1' || !id) throw new Error('Invalid payload envelope.');
+    const encoded = payloadKeys().keys[id];
+    if (!encoded) throw new Error('Payload key version unavailable.');
+    const [iv, tag, encrypted] = encodedParts.map((part) => Buffer.from(part, 'base64url'));
+    const decipher = createDecipheriv('aes-256-gcm', Buffer.from(encoded, 'base64'), iv);
+    decipher.setAAD(Buffer.from(JSON.stringify([owner, id])));
     decipher.setAuthTag(tag);
     return JSON.parse(Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8')) as T;
   } catch {

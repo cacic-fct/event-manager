@@ -10,7 +10,10 @@ export const userMcpFileSchema = z.strictObject({
     .max(200)
     .refine(
       (value) =>
-        !value.includes('/') && !value.includes('\\') && [...value].every((character) => character.charCodeAt(0) >= 32),
+        !/[\uD800-\uDFFF]/u.test(value) &&
+        !value.includes('/') &&
+        !value.includes('\\') &&
+        [...value].every((character) => character.charCodeAt(0) >= 32),
     ),
   mimeType: z.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/avif']),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),

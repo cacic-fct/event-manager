@@ -70,3 +70,58 @@ it('rejects another athlete profile before reading or displaying its state', asy
     }),
   );
 });
+
+it('excludes fresh sports delivery keys while retaining match and attendance state', async () => {
+  let key = 0;
+  const reads = {
+    execute: jest.fn(async () => ({
+      id: 'match',
+      revision: 3,
+      roster: [{ id: 'athlete', checkedIn: false, attendanceSyncKey: String(++key) }],
+      officials: [{ id: 'official', attendanceSyncKey: String(++key) }],
+    })),
+  };
+  const bridge = new UserMcpWriteBridge(
+    {} as never,
+    {} as never,
+    reads as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+  const args = { input: { matchId: 'match' } };
+  const first = await bridge.snapshot('commitSportsMatchActions', args, user);
+  expect(await bridge.snapshot('commitSportsMatchActions', args, user)).toEqual(first);
+  expect(first).toEqual({
+    id: 'match',
+    revision: 3,
+    roster: [{ id: 'athlete', checkedIn: false }],
+    officials: [{ id: 'official' }],
+  });
+});
+
+it('compares push recipient state equally for OAuth submission and browser review', async () => {
+  const restWrites = {
+    pushSnapshot: jest.fn(async (actor: AuthenticatedUser) => ({ subscriberId: actor.sub, subscriptions: [] })),
+  };
+  const reads = { execute: jest.fn() };
+  const bridge = new UserMcpWriteBridge(
+    {} as never,
+    {} as never,
+    reads as never,
+    {} as never,
+    restWrites as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+  const oauth = { ...user, scopes: ['mcp:user:write'], oidcScopes: ['mcp:user:write'] };
+  const browser = { ...user, scopes: [], oidcScopes: [] };
+  const args = { subscriberId: user.sub, endpoint: 'https://fcm.googleapis.com/synthetic' };
+  expect(await bridge.snapshot('registerCurrentUserPushSubscription', args, oauth)).toEqual(
+    await bridge.snapshot('registerCurrentUserPushSubscription', args, browser),
+  );
+  expect(reads.execute).not.toHaveBeenCalled();
+});

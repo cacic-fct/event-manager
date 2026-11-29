@@ -78,7 +78,11 @@ export class McpUserWriteController {
   @ApiBody({
     schema: { example: { mode: 'REVIEW', operationModes: {}, responsibilityAcknowledged: false, expectedVersion: 0 } },
   })
-  @ApiResponse({ status: 200, description: 'Preferências atualizadas; pedidos anteriores são invalidados.' })
+  @ApiResponse({
+    status: 200,
+    description: 'Preferências atualizadas; pedidos anteriores são invalidados.',
+    schema: { example: { mode: 'REVIEW', version: 1, operationModes: {}, responsibilityAcknowledgedAt: null } },
+  })
   updateSettings(@Req() req: McpAuthenticatedRequest, @Body() body: unknown) {
     return this.writes.updateSettings(req.user, parseMcpInput(userMcpSettingsSchema, body));
   }
@@ -121,7 +125,11 @@ export class McpUserWriteController {
     const file = await this.writes.file(req.user, parseMcpInput(mcpIdSchema, id));
     response.setHeader('Content-Type', file.mimetype);
     response.setHeader('Content-Length', String(file.size));
-    response.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(file.originalname)}`);
+    const encodedFileName = encodeURIComponent(file.originalname).replace(
+      /['()*]/g,
+      (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+    response.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodedFileName}`);
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     return new StreamableFile(file.buffer);
@@ -130,7 +138,18 @@ export class McpUserWriteController {
   @Post('proposals/:id/review')
   @ApiOperation({ summary: 'Conferir a versão atual e assinar a prévia final do pedido.' })
   @ApiBody({ schema: { example: { expectedFingerprint: 'a'.repeat(64) } } })
-  @ApiResponse({ status: 201, description: 'Prévia final vinculada à conta, ao pedido e à autorização.' })
+  @ApiResponse({
+    status: 201,
+    description: 'Prévia final vinculada à conta, ao pedido e à autorização.',
+    schema: {
+      example: {
+        proposalId: '01999999-1111-7000-8000-111111111111',
+        operation: 'setCurrentUserInterest',
+        expectedFingerprint: 'a'.repeat(64),
+        token: 'previa-assinada',
+      },
+    },
+  })
   review(@Req() req: McpAuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) {
     return this.writes.review(
       req.user,

@@ -1,5 +1,5 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, computed, ElementRef, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -21,6 +21,12 @@ type OperationMode = 'AUTHORIZED' | 'REVIEW';
   styleUrl: './mcp-permission-picker.css',
 })
 export class McpPermissionPicker {
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('permissionHeading');
+
+  focusHeading(): void {
+    this.heading()?.nativeElement.focus();
+  }
+
   readonly saved = input.required<UserMcpSettings>();
   readonly busy = input(false);
   readonly save = output<Changes>();

@@ -265,6 +265,10 @@ describe('LgpdService MCP privacy', () => {
     ])
       expect(serialized).not.toContain(secret);
     await service.scheduleDeletion({ userId: 'new-user', requestId: 'personal-request' });
+    expect(context.tx.$queryRaw).toHaveBeenCalledWith(expect.any(Array), 'mcp-admin-command:personal-user:new-user');
+    expect(context.tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      context.tx.mcpUserSettings.deleteMany.mock.invocationCallOrder[0],
+    );
     expect(context.tx.mcpUserSettings.deleteMany).toHaveBeenCalledWith({
       where: { userId: { in: ['new-user', 'old-user'] } },
     });

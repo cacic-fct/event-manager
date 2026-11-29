@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException } from '@nes
 import { randomUUID } from 'node:crypto';
 import type { McpUserCommand } from '@prisma/client';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
-import { UserMcpWriteService, effectiveUserMcpMode } from './write-service';
+import { UserMcpWriteService, effectiveUserMcpMode, userMcpFingerprint } from './write-service';
 import { McpUserConfig } from './config';
 import {
   protectUserMcpPayload,
@@ -93,7 +93,9 @@ function harness() {
       bridge.definition(field);
       return input;
     },
-    snapshot: jest.fn(async () => current),
+    snapshot: jest.fn(
+      async (_field?: string, _args?: unknown, _user?: unknown, _verifyFile = true): Promise<unknown> => current,
+    ),
     execute: jest.fn(
       async (
         _field: string,
@@ -374,6 +376,82 @@ it('authenticates encrypted payload ownership and hides credentials recursively'
 it('bounds persisted review comparisons without changing the complete snapshot fingerprint', () => {
   const current = Array.from({ length: 2000 }, (_, index) => ({ id: String(index), description: 'a'.repeat(1000) }));
   const compact = userMcpReviewSnapshot(current);
+  const changed = current.map((item, index) => (index === 1999 ? { ...item, description: 'hidden change' } : item));
+  expect(userMcpReviewSnapshot(changed)).toEqual(compact);
+  expect(userMcpFingerprint(changed)).not.toBe(userMcpFingerprint(current));
   expect(Buffer.byteLength(JSON.stringify(compact))).toBeLessThan(256_000);
   expect(JSON.stringify(compact)).toContain('Comparação resumida');
+});
+
+it('rejects a previously reviewed proposal when only an omitted snapshot item changes', async () => {
+  const h = harness();
+  await h.grant();
+  const current = Array.from({ length: 2000 }, (_, index) => ({ id: String(index), description: 'a'.repeat(1000) }));
+  h.bridge.snapshot.mockResolvedValue(current as never);
+  await h.service.submit(actor(), 'update', { value: 'after' }, randomUUID());
+  const row = h.rows[0];
+  const review = await h.service.review(actor(), row.id, row.fingerprint);
+  const changed = current.map((item, index) => (index === 1999 ? { ...item, description: 'changed' } : item));
+  expect(userMcpReviewSnapshot(changed)).toEqual(userMcpReviewSnapshot(current));
+  h.bridge.snapshot.mockResolvedValue(changed as never);
+  await expect(
+    h.service.decide(actor(), row.id, { decision: 'APPROVE', expectedFingerprint: row.fingerprint, review }),
+  ).rejects.toThrow('mudaram');
+  expect(h.writes).toBe(0);
+});
+
+it('resumes an automatic command after a transient pre-execution failure, once', async () => {
+  const h = harness();
+  await h.grant('AUTHORIZED');
+  h.bridge.snapshot.mockResolvedValueOnce({ value: 'before' }).mockRejectedValueOnce(new Error('read unavailable'));
+  const key = randomUUID();
+  await expect(h.service.submit(actor(), 'update', { value: 'after' }, key)).rejects.toThrow('read unavailable');
+  expect(h.rows[0].state).toBe('PENDING');
+  expect(h.writes).toBe(0);
+  await expect(h.service.submit(actor(), 'update', { value: 'after' }, key)).resolves.toMatchObject({
+    state: 'APPLIED',
+  });
+  await h.service.submit(actor(), 'update', { value: 'after' }, key);
+  expect(h.writes).toBe(1);
+});
+
+it('audits the removed automatic exceptions and consent version', async () => {
+  const h = harness();
+  await h.grant('REVIEW', { update: 'AUTHORIZED' });
+  await h.grant('DISABLED');
+  expect(h.journal[1]).toMatchObject({
+    before: { mode: 'REVIEW', operationModes: { update: 'AUTHORIZED' }, version: 1 },
+    after: { mode: 'DISABLED', operationModes: {}, version: 2 },
+  });
+});
+
+it('does not offer approval or a preview for an unavailable uploaded file', async () => {
+  const h = harness();
+  await h.grant();
+  await h.service.submit(actor(), 'update', { file: { uploadId: randomUUID() } }, randomUUID());
+  h.bridge.snapshot.mockImplementation(async (_field, _args, _user, verifyFile = true) => {
+    if (verifyFile) throw new Error('upload expired');
+    return { value: 'before' };
+  });
+  const row = h.rows[0];
+  expect((await h.service.list(actor(), 0)).items[0].canApprove).toBe(false);
+  await expect(h.service.review(actor(), row.id, row.fingerprint)).rejects.toThrow('upload expired');
+  await expect(h.service.file(actor(), row.id)).rejects.toThrow('upload expired');
+});
+
+it('continues recovery when a selected command finishes before lock acquisition', async () => {
+  const h = harness();
+  await h.grant();
+  await h.service.submit(actor(), 'update', { value: 'after' }, randomUUID());
+  await h.service.submit(actor(), 'update', { value: 'other' }, randomUUID());
+  h.rows.forEach((row) => {
+    row.state = 'APPLYING';
+  });
+  h.lock.runForCommand.mockImplementationOnce(async (_id, work) => {
+    h.rows[0].state = 'APPLIED';
+    return work();
+  });
+  await h.service.maintain();
+  expect(h.rows.map((row) => row.state)).toEqual(['APPLIED', 'UNCERTAIN']);
+  expect(h.db.mcpUserCommand.deleteMany).toHaveBeenCalled();
 });

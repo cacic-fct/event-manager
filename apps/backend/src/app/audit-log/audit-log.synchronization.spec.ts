@@ -2,6 +2,9 @@ import { AuditLogActorType, AuditLogEntityType, AuditLogEntry, AuditLogOperation
 import { PrismaService } from '../prisma/prisma.service';
 import { TypesenseSearchService } from '../search/typesense-search.service';
 import { AuditPrismaClient } from './audit-log.types';
+import { setImmediate, setTimeout } from 'node:timers';
+import { setTimeout as delay } from 'node:timers/promises';
+import { userMcpDomainTransaction, userMcpSnapshotTransaction } from '../mcp/shared/write-context';
 import { synchronizeAuditLogEntry } from './audit-log.synchronization';
 const { jest } = import.meta;
 
@@ -156,4 +159,50 @@ describe('synchronizeAuditLogEntry', () => {
       jest.useRealTimers();
     }
   });
+});
+
+it('reads committed audit data outside inherited personal domain and snapshot transactions', async () => {
+  const previousImmediate = globalThis.setImmediate;
+  const previousTimeout = globalThis.setTimeout;
+  Object.assign(globalThis, { setImmediate, setTimeout });
+  try {
+    const entry = createAuditEntry();
+    let committed: AuditLogEntry | null = null;
+    let finish: () => void = () => undefined;
+    const indexed = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const prisma = {
+      auditLogEntry: {
+        findUnique: jest.fn(async () => {
+          expect(userMcpDomainTransaction.getStore()).toBeUndefined();
+          expect(userMcpSnapshotTransaction.getStore()).toBeUndefined();
+          return committed;
+        }),
+      },
+    };
+    const typesense = {
+      upsertAuditLogEntry: jest.fn(async () => {
+        finish();
+      }),
+    };
+    const tx = {} as never;
+    userMcpDomainTransaction.run(tx, () =>
+      userMcpSnapshotTransaction.run(tx, () => {
+        synchronizeAuditLogEntry(entry, tx, prisma as never, typesense as never);
+      }),
+    );
+    await delay(10);
+    expect(typesense.upsertAuditLogEntry).not.toHaveBeenCalled();
+    committed = entry;
+    await Promise.race([
+      indexed,
+      delay(1500, undefined, { ref: false }).then(() => {
+        throw new Error('Committed audit not indexed');
+      }),
+    ]);
+    expect(typesense.upsertAuditLogEntry).toHaveBeenCalledWith(entry);
+  } finally {
+    Object.assign(globalThis, { setImmediate: previousImmediate, setTimeout: previousTimeout });
+  }
 });

@@ -457,7 +457,12 @@ describe('user MCP HTTP through the official SDK transport', () => {
     expect(response.status).toBe(200);
     expect((await message(response)).result.structuredContent).toMatchObject({ state: 'PENDING' });
     expect(writes.submit).toHaveBeenCalledWith(
-      expect.objectContaining({ sub: writer.sub, token: '' }),
+      expect.objectContaining({
+        sub: writer.sub,
+        token: '',
+        claims: expect.objectContaining({ azp: writer.claims['azp'] }),
+        oidcScopeSet: new Set(writer.oidcScopeSet),
+      }),
       'setCurrentUserInterest',
       args,
       key,

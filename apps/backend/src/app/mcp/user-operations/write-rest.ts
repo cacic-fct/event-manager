@@ -7,6 +7,7 @@ import { SportsTeamRepresentativeLogoController } from '../../sports/logos/sport
 import { PrivacyController } from '../../privacy/privacy.controller';
 import { NovuNotificationsController } from '../../notifications/novu-notifications.controller';
 import { McpReadUploads } from '../shared/read-uploads';
+import { userMcpReadExecution } from '../shared/read-context';
 import { mcpGraphqlRequest } from '../shared/graphql-request';
 import { parseMcpOperationInput, parseMcpInput } from '../shared/schemas';
 import { McpUserConfig } from './config';
@@ -34,7 +35,20 @@ export class UserMcpRestWrites {
     return { buffer, originalname: meta.fileName, mimetype: meta.mimeType, size: buffer.length };
   }
 
-  async execute(field: string, input: Record<string, unknown>, user: AuthenticatedUser): Promise<unknown> {
+  async pushSnapshot(user: AuthenticatedUser, endpoint: string) {
+    const request = mcpGraphqlRequest(this.config.resourceUrl, user);
+    return userMcpReadExecution.run(
+      { request, user, operation: 'registerCurrentUserPushSubscription', phase: 'read' },
+      () => this.modules.get(NovuNotificationsController, { strict: false }).currentPushRegistration(request, endpoint),
+    );
+  }
+
+  async execute(
+    field: string,
+    input: Record<string, unknown>,
+    user: AuthenticatedUser,
+    beforeExternalDispatch?: () => Promise<void>,
+  ): Promise<unknown> {
     const definition = USER_MCP_REST_WRITES.find((item) => item.field === field);
     if (!definition) throw new Error('Operação indisponível.');
     const args = parseMcpOperationInput(input, definition.schema, 64000);
@@ -81,8 +95,10 @@ export class UserMcpRestWrites {
         return { success: true };
       }
       case 'acceptCurrentUserCookieBanner':
+        await beforeExternalDispatch?.();
         return this.modules.get(PrivacyController, { strict: false }).acceptCookieBanner(request);
       case 'registerCurrentUserPushSubscription':
+        await beforeExternalDispatch?.();
         await this.modules
           .get(NovuNotificationsController, { strict: false })
           .registerPushSubscription(

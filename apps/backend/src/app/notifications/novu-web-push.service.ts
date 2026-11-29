@@ -40,6 +40,18 @@ export class NovuWebPushService {
     }
   }
 
+  async subscriptionState(subscriberId: string, endpoint: string): Promise<string[]> {
+    const entries = await this.redis.zrangebyscore(
+      subscriptionKey(subscriberId),
+      Date.now() - subscriptionLifetimeMs,
+      '+inf',
+    );
+    return entries
+      .filter((entry) => (JSON.parse(entry) as PushSubscription).endpoint === endpoint)
+      .map((entry) => createHash('sha256').update(entry).digest('hex'))
+      .sort();
+  }
+
   async deliver(rawBody: Buffer | undefined, signature: string | undefined, body: unknown): Promise<{ id: string }> {
     const secret = this.config.get<string>('NOVU_PUSH_WEBHOOK_SECRET');
     if (!secret || !rawBody || !signature || !/^[a-f0-9]{64}$/i.test(signature)) {

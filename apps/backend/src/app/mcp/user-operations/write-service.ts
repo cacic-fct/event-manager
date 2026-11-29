@@ -106,11 +106,15 @@ export class UserMcpWriteService {
           where: { userId: mcpUserId(user), state: 'PENDING' },
           data: { state: 'REJECTED', decidedAt: new Date() },
         });
-        await this.record(tx, user, mcpUserId(user), 'Preferências do MCP pessoal atualizadas.', {
-          mode: input.mode,
-          operationModes: data.operationModes,
-          responsibilityAcknowledged: automatic,
-        });
+        await this.record(
+          tx,
+          user,
+          mcpUserId(user),
+          'Preferências do MCP pessoal atualizadas.',
+          { mode: input.mode, operationModes: data.operationModes, responsibilityAcknowledged: automatic },
+          { mode: previous.mode, operationModes: previous.operationModes, version: previous.version },
+          { mode: data.mode, operationModes: data.operationModes, version: data.version },
+        );
         return this.settings(user, tx);
       }),
     );
@@ -140,6 +144,9 @@ export class UserMcpWriteService {
         const payload = this.payload(existing);
         if (existing.operation !== operation || !isDeepStrictEqual(payload.arguments, args))
           throw new ConflictException('Identificador já usado para outro pedido.');
+        if (existing.state === 'PENDING' && mode === 'AUTHORIZED') {
+          return this.apply(user, existing, 'AUTHORIZED');
+        }
         return { proposalId: existing.id, state: existing.state };
       }
       if (
@@ -227,7 +234,7 @@ export class UserMcpWriteService {
           row.operation,
           payload.arguments,
           { ...user, claims: { ...user.claims, azp: row.clientId } },
-          false,
+          row.state === 'PENDING',
         );
         currentValues = redactUserMcpSecrets(userMcpReviewSnapshot(current));
         if (
@@ -378,8 +385,12 @@ export class UserMcpWriteService {
       where: { state: 'APPLYING', decidedAt: { lt: new Date(Date.now() - 60_000) } },
       take: 50,
     });
-    for (const row of interrupted)
-      await this.lock.runForCommand(`personal-user:${row.userId}`, () => this.finish(undefined, row, 'UNCERTAIN'));
+    for (const row of interrupted) {
+      await this.lock.runForCommand(`personal-user:${row.userId}`, async () => {
+        const current = await this.prisma.mcpUserCommand.findFirst({ where: { id: row.id, state: 'APPLYING' } });
+        if (current) await this.finish(undefined, current, 'UNCERTAIN');
+      });
+    }
     const expired = await this.prisma.mcpUserCommand.findMany({
       where: { expiresAt: { lt: new Date(Date.now() - 90 * 86400_000) }, state: { not: 'APPLYING' } },
       select: { id: true },
@@ -441,6 +452,8 @@ export class UserMcpWriteService {
     id: string,
     summary: string,
     metadata: Record<string, unknown>,
+    before: Record<string, unknown> = {},
+    after: Record<string, unknown> = {},
   ) {
     return this.audit.record(
       {
@@ -449,8 +462,8 @@ export class UserMcpWriteService {
         entityLabel: 'MCP pessoal',
         operation: AuditLogOperation.UPDATE,
         actor: user,
-        before: {},
-        after: {},
+        before,
+        after,
         force: true,
         squashWindowMs: 0,
         summary,

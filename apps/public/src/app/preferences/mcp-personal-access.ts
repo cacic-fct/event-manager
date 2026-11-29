@@ -17,6 +17,7 @@ import { reviewValue } from './mcp-review-value';
 
 const base = '/api/mcp/user';
 const headers = { 'x-mcp-review': '1' };
+class SettingsSaveError extends Error {}
 
 @Component({
   selector: 'app-mcp-personal-access',
@@ -28,7 +29,7 @@ export class McpPersonalAccess {
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
-  private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
+  private readonly permissionPicker = viewChild(McpPermissionPicker);
   private readonly queueHeading = viewChild<ElementRef<HTMLElement>>('queueHeading');
   private readonly alert = viewChild<ElementRef<HTMLElement>>('alert');
   protected readonly page = signal(0);
@@ -58,29 +59,50 @@ export class McpPersonalAccess {
     if (!this.settings.hasValue()) return;
     const expectedVersion = this.settings.value().version;
     await this.act(async () => {
-      const saved = await firstValueFrom(
-        this.http.patch<UserMcpSettings>(base + '/settings', { ...change, expectedVersion }, { headers }),
-      );
+      let saved: UserMcpSettings;
+      try {
+        saved = await firstValueFrom(
+          this.http.patch<UserMcpSettings>(base + '/settings', { ...change, expectedVersion }, { headers }),
+        );
+      } catch (error) {
+        try {
+          const current = await firstValueFrom(this.http.get<UserMcpSettings>(base + '/settings'));
+          if (!this.destroyRef.destroyed) this.settings.set(current);
+        } catch {
+          if (!this.destroyRef.destroyed) this.settings.reload();
+          throw new SettingsSaveError(
+            'Não foi possível confirmar o salvamento nem consultar as permissões atuais. Recarregue a página.',
+          );
+        }
+        this.refresh();
+        if (error instanceof HttpErrorResponse && [401, 403, 409, 410, 412].includes(error.status)) throw error;
+        throw new SettingsSaveError(
+          'Não foi possível confirmar o salvamento. As permissões foram consultadas novamente. Confira o estado atual antes de tentar outra alteração.',
+        );
+      }
       if (this.destroyRef.destroyed) return;
       this.settings.set(saved);
+      afterNextRender(() => this.permissionPicker()?.focusHeading(), { injector: this.injector });
       this.refresh();
       this.result.set('Permissão salva.');
     });
   }
 
-  protected async prepare(proposal: UserMcpProposal): Promise<void> {
-    await this.act(async () => {
-      const preview = await firstValueFrom(
-        this.http.post<UserMcpCommandPreview>(
-          this.proposalUrl(proposal) + '/review',
-          { expectedFingerprint: proposal.fingerprint },
-          { headers },
-        ),
-      );
-      if (this.destroyRef.destroyed) return;
-      this.review.set(preview);
-      afterNextRender(() => this.confirmButton()?.nativeElement.focus(), { injector: this.injector });
-    });
+  protected async prepare(proposal: UserMcpProposal, record: HTMLDetailsElement): Promise<void> {
+    await this.act(
+      async () => {
+        const preview = await firstValueFrom(
+          this.http.post<UserMcpCommandPreview>(
+            this.proposalUrl(proposal) + '/review',
+            { expectedFingerprint: proposal.fingerprint },
+            { headers },
+          ),
+        );
+        if (this.destroyRef.destroyed) return;
+        this.review.set(preview);
+      },
+      () => record.querySelector<HTMLButtonElement>('[data-confirm-button]')?.focus(),
+    );
   }
 
   protected async decide(proposal: UserMcpProposal, decision: 'APPROVE' | 'REJECT'): Promise<void> {
@@ -113,6 +135,13 @@ export class McpPersonalAccess {
     });
   }
 
+  protected cancelReview(record: HTMLDetailsElement): void {
+    this.review.set(null);
+    afterNextRender(() => record.querySelector<HTMLButtonElement>('[data-review-button]')?.focus(), {
+      injector: this.injector,
+    });
+  }
+
   protected refresh(): void {
     this.review.set(null);
     this.queue.reload();
@@ -127,13 +156,15 @@ export class McpPersonalAccess {
     return base + '/proposals/' + encodeURIComponent(proposal.id);
   }
 
-  private async act(action: () => Promise<void>): Promise<void> {
+  private async act(action: () => Promise<void>, onSuccess?: () => void): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.result.set('');
     this.error.set('');
+    let completed = false;
     try {
       await action();
+      completed = true;
     } catch (error) {
       if (this.destroyRef.destroyed) return;
       afterNextRender(() => this.alert()?.nativeElement.focus(), { injector: this.injector });
@@ -145,10 +176,17 @@ export class McpPersonalAccess {
       } else if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) {
         this.error.set('Sua conta não tem autorização para concluir esta ação.');
       } else {
-        this.error.set('Não foi possível confirmar a ação. Atualize a fila para conferir o resultado.');
+        this.error.set(
+          error instanceof SettingsSaveError
+            ? error.message
+            : 'Não foi possível confirmar a ação. Atualize a fila para conferir o resultado.',
+        );
       }
     } finally {
       this.busy.set(false);
+      if (completed && onSuccess && !this.destroyRef.destroyed) {
+        afterNextRender(onSuccess, { injector: this.injector });
+      }
     }
   }
 }

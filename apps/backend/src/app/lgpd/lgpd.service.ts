@@ -1,3 +1,4 @@
+import { lockPersonalMcpUsers } from '../mcp/mcp-admin-advisory-lock.service';
 import { lockMcpJobAttribution } from '../audit-log/mcp-job-attribution';
 import { anonymizeTicketingData, collectTicketingData } from './lgpd-ticketing';
 import { Injectable, Logger, Optional } from '@nestjs/common';
@@ -327,6 +328,7 @@ export class LgpdService {
 
     const now = new Date();
     const result = await this.prisma.$transaction(async (tx) => {
+      await lockPersonalMcpUsers(tx, userIds);
       const mcpRecordsDeleted = await this.deleteMcpData(tx, userIds);
       const people = await tx.people.updateMany({
         where: { id: { in: personIds }, deletedAt: null },
@@ -442,6 +444,7 @@ export class LgpdService {
     const { people: dataSubjectPeople, personIds, userIds } = dataSubject;
     const receiptObjectKeys = await findReceiptObjectKeys(this.prisma, personIds);
     const { anonymizedAuditEntryIds, ...result } = await this.prisma.$transaction(async (tx) => {
+      await lockPersonalMcpUsers(tx, userIds);
       await lockMcpJobAttribution(tx, true);
       const importRecords = await suppressErasedImportPeople(tx, personIds);
       if (personIds.length === 0 && userIds.length === 0) {

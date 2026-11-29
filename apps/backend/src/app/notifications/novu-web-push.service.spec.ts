@@ -56,6 +56,16 @@ describe('NovuWebPushService', () => {
     redis.zrangebyscore.mockResolvedValue([subscription]);
   });
 
+  it('compares the active subscription for the reviewed endpoint without exposing credentials', async () => {
+    const endpoint = JSON.parse(subscription).endpoint;
+    const original = await service.subscriptionState('user-1', endpoint);
+    expect(original).toHaveLength(1);
+    expect(JSON.stringify(original)).not.toContain(endpoint);
+    redis.zrangebyscore.mockResolvedValue([JSON.stringify({ endpoint, keys: { auth: 'changed' } })]);
+    expect(await service.subscriptionState('user-1', endpoint)).not.toEqual(original);
+    expect(await service.subscriptionState('user-1', 'https://fcm.googleapis.com/other')).toEqual([]);
+  });
+
   it('rejects invalid signatures and recipient mismatches before looking up a subscription', async () => {
     const changed = { ...message, target: [webPushRecipientToken('someone-else')] };
     const raw = Buffer.from(JSON.stringify(changed));

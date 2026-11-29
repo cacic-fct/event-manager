@@ -160,7 +160,13 @@ export class UserMcpWriteBridge implements OnApplicationBootstrap {
       // on every read. Compare their actual preferences, not that delivery timestamp.
       return { settings };
     }
-    return this.reads.execute(definition.current.field, values, {} as Request, user);
+    if (field === 'registerCurrentUserPushSubscription') {
+      return this.restWrites.pushSnapshot(user, String(args['endpoint']));
+    }
+    const current = await this.reads.execute(definition.current.field, values, {} as Request, user);
+    return definition.current.field === 'currentUserSportsMatchOperations'
+      ? withoutAttendanceSyncKeys(current)
+      : current;
   }
 
   async execute(
@@ -192,7 +198,11 @@ export class UserMcpWriteBridge implements OnApplicationBootstrap {
           beforeTransaction: context.beforeTransaction,
         },
         () => {
-          if (!('kind' in definition)) return this.restWrites.execute(field, args, user);
+          if (!('kind' in definition)) {
+            return this.restWrites.execute(field, args, user, async () => {
+              await context.beforeTransaction(this.prisma);
+            });
+          }
           const graphql = this.graphql(definition);
           const response = { setHeader: () => undefined, header: () => undefined, locals: {} };
           const execute = () =>
@@ -234,4 +244,14 @@ export class UserMcpWriteBridge implements OnApplicationBootstrap {
       ),
     );
   }
+}
+
+function withoutAttendanceSyncKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutAttendanceSyncKeys);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([name]) => name !== 'attendanceSyncKey')
+      .map(([name, item]) => [name, withoutAttendanceSyncKeys(item)]),
+  );
 }

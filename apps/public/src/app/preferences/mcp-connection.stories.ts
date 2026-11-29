@@ -5,14 +5,14 @@ import { AuthService } from '@cacic-fct/shared-angular';
 import { applicationConfig, type Meta, type StoryObj } from '@storybook/angular';
 import type { UserMcpProposal, UserMcpSettings, UserMcpSettingsUpdate } from '@cacic-fct/event-manager-mcp-contracts';
 import { HttpResponse, http } from 'msw';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { McpConnectionPreferences } from './mcp-connection';
 
 const account = signal<{ sub: string } | null>(null);
 const resourceUrl = 'https://eventos.example.test/api/mcp/user';
 const sampleKey = 'story-only-example-token';
 
-type Scenario = 'empty' | 'pending' | 'forbidden' | 'offline' | 'loading' | 'file';
+type Scenario = 'empty' | 'pending' | 'forbidden' | 'offline' | 'loading' | 'file' | 'save-lost' | 'save-unavailable';
 interface StoryArgs {
   signedIn: boolean;
   scenario: Scenario;
@@ -77,7 +77,9 @@ const meta: Meta<StoryArgs> = {
             ],
           }),
         ),
-        http.get('/api/mcp/user/settings', () => HttpResponse.json(settings)),
+        http.get('/api/mcp/user/settings', () =>
+          scenario === 'save-unavailable' && settings.version > 1 ? HttpResponse.error() : HttpResponse.json(settings),
+        ),
         http.patch('/api/mcp/user/settings', async ({ request }) => {
           if (request.headers.get('x-mcp-review') !== '1') return new HttpResponse(null, { status: 403 });
           const body = (await request.json()) as UserMcpSettingsUpdate;
@@ -94,6 +96,7 @@ const meta: Meta<StoryArgs> = {
             version: settings.version + 1,
             responsibilityAcknowledgedAt: body.responsibilityAcknowledged ? new Date().toISOString() : null,
           };
+          if (scenario === 'save-lost' || scenario === 'save-unavailable') return HttpResponse.error();
           return HttpResponse.json(settings);
         }),
         http.get('/api/mcp/user/proposals', async () => {
@@ -177,7 +180,7 @@ export const SignedOut: Story = {
 export const CreateAndRevoke: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByText('Meu assistente não consegue entrar pelo CACiC SSO'));
+    await userEvent.click(await canvas.findByText('Meu assistente não consegue entrar pelo CACiC'));
     await userEvent.click(await canvas.findByRole('button', { name: 'Criar chave de acesso' }));
     await expect(await canvas.findByRole('textbox', { name: 'Chave de acesso' })).toHaveValue(sampleKey);
     await userEvent.click(canvas.getByRole('button', { name: 'Desativar chave' }));
@@ -206,6 +209,7 @@ export const DirectPermission: Story = {
     await userEvent.click(canvas.getByRole('checkbox', { name: /assumo a responsabilidade/ }));
     await userEvent.click(canvas.getByRole('button', { name: 'Salvar permissão' }));
     await expect(await canvas.findByText('Permissão salva.')).toBeVisible();
+    await expect(canvas.getByRole('heading', { name: 'Permissões do assistente' })).toHaveFocus();
   },
 };
 
@@ -290,5 +294,39 @@ export const ReviewUploadedFile: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Confirmar aprovação' }));
     await expect(await canvas.findByText('Resultado incerto')).toBeVisible();
     await expect(canvas.getByRole('alert')).toHaveTextContent('O resultado é incerto.');
+  },
+};
+
+export const CancelReview: Story = {
+  args: { scenario: 'pending' },
+  play: async ({ canvasElement }) => {
+    const canvas = await openProposal(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Revisar para aprovar' }));
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Confirmar aprovação' })).toHaveFocus());
+    await userEvent.click(canvas.getByRole('button', { name: 'Voltar' }));
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Revisar para aprovar' })).toHaveFocus());
+  },
+};
+
+export const LostSettingsResponse: Story = {
+  args: { scenario: 'save-lost' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('radio', { name: /Somente leitura/ }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Salvar permissão' }));
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('As permissões foram consultadas novamente.');
+    await expect(canvas.getByRole('radio', { name: /Somente leitura/ })).toBeChecked();
+    await expect(canvas.queryByRole('button', { name: 'Salvar permissão' })).not.toBeInTheDocument();
+    await expect(canvas.getByRole('alert')).toHaveFocus();
+  },
+};
+
+export const UnavailableSettingsAfterSave: Story = {
+  args: { scenario: 'save-unavailable' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('radio', { name: /Somente leitura/ }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Salvar permissão' }));
+    await expect(await canvas.findByText(/nem consultar as permissões atuais/)).toHaveFocus();
   },
 };

@@ -1,5 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Client } from 'pg';
+import type { Prisma } from '@prisma/client';
+
+const COMMAND_LOCK_PREFIX = 'mcp-admin-command:';
+
+export async function lockPersonalMcpUsers(tx: Prisma.TransactionClient, userIds: string[]): Promise<void> {
+  for (const userId of [...new Set(userIds)].sort()) {
+    const key = `${COMMAND_LOCK_PREFIX}personal-user:${userId}`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
+  }
+}
 
 @Injectable()
 export class McpAdminAdvisoryLockService {
@@ -8,7 +18,7 @@ export class McpAdminAdvisoryLockService {
   }
 
   runForCommand<T>(id: string, operation: () => Promise<T>): Promise<T | undefined> {
-    return this.withLock(`mcp-admin-command:${id}`, operation);
+    return this.withLock(`${COMMAND_LOCK_PREFIX}${id}`, operation);
   }
 
   private async withLock<T>(key: string, operation: () => Promise<T>): Promise<T | undefined> {

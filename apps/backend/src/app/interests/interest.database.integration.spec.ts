@@ -55,7 +55,7 @@ describeDatabase('event interest with PostgreSQL and real subscription services'
     const authorization = {
       assertPermissions: jest.fn().mockResolvedValue(undefined),
     } as unknown as AuthorizationPolicyService;
-    interests = new EventInterestsService(prisma, authorization, subscriptions, workspace, frozen);
+    interests = new EventInterestsService(prisma, authorization, subscriptions, workspace, frozen, audit);
     certificates = new CertificateEligibilityService(
       prisma,
       {} as CertificateSportsEligibility,

@@ -45,17 +45,21 @@
       <p>Ao confirmar, você autoriza o assistente a aplicar a alteração acima.</p>
       <div class="actions">
         <button
-          #confirmButton
+          data-confirm-button
           matButton="filled"
           [disabled]="busy() || !item.canApprove"
           (click)="decide(item, 'APPROVE')">
           Confirmar aprovação
         </button>
-        <button matButton [disabled]="busy()" (click)="review.set(null)">Voltar</button>
+        <button matButton [disabled]="busy()" (click)="cancelReview(record)">Voltar</button>
       </div>
       } @else {
       <div class="actions">
-        <button matButton="filled" [disabled]="busy() || !item.canApprove" (click)="prepare(item)">
+        <button
+          data-review-button
+          matButton="filled"
+          [disabled]="busy() || !item.canApprove"
+          (click)="prepare(item, record)">
           Revisar para aprovar
         </button>
         <button matButton="outlined" [disabled]="busy()" (click)="decide(item, 'REJECT')">Recusar proposta</button>

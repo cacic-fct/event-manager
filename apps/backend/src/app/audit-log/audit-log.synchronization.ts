@@ -2,6 +2,7 @@ import { type AuditLogEntry as PrismaAuditLogEntry } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TypesenseSearchService } from '../search/typesense-search.service';
 import { type AuditPrismaClient } from './audit-log.types';
+import { userMcpDomainTransaction, userMcpSnapshotTransaction } from '../mcp/shared/write-context';
 import { auditBatchId } from './audit-transaction-context';
 
 const AUDIT_LOG_SYNC_RETRY_DELAYS_MS = [25, 100, 500, 1_000, 2_500] as const;
@@ -19,9 +20,15 @@ export function synchronizeAuditLogEntry(
     return;
   }
 
-  setImmediate(() => {
-    void synchronizeCommittedAuditLogEntry(entry, committedPrisma, typesenseSearch).catch(() => undefined);
-  });
+  // Timers must inherit no personal transaction: the read must observe only
+  // committed data, including when a calendar write redirects the root client.
+  userMcpDomainTransaction.exit(() =>
+    userMcpSnapshotTransaction.exit(() => {
+      setImmediate(() => {
+        void synchronizeCommittedAuditLogEntry(entry, committedPrisma, typesenseSearch).catch(() => undefined);
+      });
+    }),
+  );
 }
 
 async function synchronizeCommittedAuditLogEntry(

@@ -44,8 +44,11 @@ export class McpAdminMaintenanceProcessor extends WorkerHost {
   async process(job: Job): Promise<void> {
     if (job.name !== MAINTENANCE_JOB) throw new Error('Unsupported MCP maintenance job.');
     await this.commands.recoverInterrupted();
-    await this.userCommands.maintain();
-    await this.maintenance.flush();
-    await this.maintenance.prune();
+    try {
+      await this.userCommands.maintain();
+    } finally {
+      await this.maintenance.flush();
+      await this.maintenance.prune();
+    }
   }
 }

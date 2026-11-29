@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { AuditLogService } from '../../audit-log/audit-log.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { McpAdminAdvisoryLockService } from '../mcp-admin-advisory-lock.service';
+import { setTimeout as delay } from 'node:timers/promises';
+import { McpAdminAdvisoryLockService, lockPersonalMcpUsers } from '../mcp-admin-advisory-lock.service';
 import { userMcpWriteExecution } from '../shared/write-context';
 import { adminMcpExecution } from '../admin-operations/execution-context';
 import { McpUserConfig } from './config';
@@ -57,16 +58,14 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
 
   const snapshot = () => prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { description: true } });
   const grant = (mode: 'REVIEW' | 'AUTHORIZED' | 'DISABLED' = 'REVIEW') =>
-    service
-      .settings(user)
-      .then((settings) =>
-        service.updateSettings(user, {
-          mode,
-          operationModes: {},
-          expectedVersion: settings.version,
-          responsibilityAcknowledged: true,
-        }),
-      );
+    service.settings(user).then((settings) =>
+      service.updateSettings(user, {
+        mode,
+        operationModes: {},
+        expectedVersion: settings.version,
+        responsibilityAcknowledged: true,
+      }),
+    );
   const stage = (key = randomUUID()) => service.submit(user, 'update', { description: 'Assistant proposal' }, key);
   const preview = async (id: string) => {
     const row = await prisma.mcpUserCommand.findUniqueOrThrow({ where: { id } });
@@ -272,9 +271,18 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
     const input = { decision: 'APPROVE' as const, expectedFingerprint: review.expectedFingerprint, review };
     const first = service.decide(user, pending.proposalId, input);
     try {
-      await started.promise;
+      await Promise.race([
+        started.promise,
+        first.then(() => {
+          throw new Error('Approval completed before execution started.');
+        }),
+      ]);
       await expect(service.decide(user, pending.proposalId, input)).rejects.toBeInstanceOf(ConflictException);
       await expect(grant('DISABLED')).rejects.toBeInstanceOf(ConflictException);
+      await prisma.mcpUserCommand.update({
+        where: { id: pending.proposalId },
+        data: { decidedAt: new Date(Date.now() - 120_000) },
+      });
       await service.maintain();
       expect((await prisma.mcpUserCommand.findUniqueOrThrow({ where: { id: pending.proposalId } })).state).toBe(
         'APPLYING',
@@ -298,7 +306,12 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
       review,
     });
     try {
-      await started.promise;
+      await Promise.race([
+        started.promise,
+        executing.then(() => {
+          throw new Error('Approval completed before execution started.');
+        }),
+      ]);
       await sql.query('UPDATE events SET description = $1 WHERE id = $2', ['Human change', eventId]);
     } finally {
       gate.release();
@@ -306,6 +319,41 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
     expect(await executing).toMatchObject({ state: 'UNCERTAIN' });
     expect((await snapshot()).description).toBe('Human change');
     expect(await prisma.auditLogEntry.count({ where: { entityId: eventId } })).toBe(0);
+  });
+
+  it('holds LGPD revocation until an active personal execution releases its lock', async () => {
+    await grant();
+    const entered = deferred();
+    const release = deferred();
+    const lock = new McpAdminAdvisoryLockService();
+    const running = lock.runForCommand(`personal-user:${USER}`, async () => {
+      entered.release();
+      await release.promise;
+      return true;
+    });
+    await Promise.race([
+      entered.promise,
+      running.then(() => {
+        throw new Error('Lock not acquired');
+      }),
+    ]);
+    let revoked = false;
+    const deletion = prisma.$transaction(async (tx) => {
+      await lockPersonalMcpUsers(tx, [USER]);
+      await tx.mcpUserSettings.deleteMany({ where: { userId: USER } });
+      revoked = true;
+    });
+    try {
+      await delay(75);
+      expect(revoked).toBe(false);
+      expect((await service.settings(user)).mode).toBe('REVIEW');
+    } finally {
+      release.release();
+      await running;
+      await deletion;
+    }
+    expect(revoked).toBe(true);
+    expect((await service.settings(user)).mode).toBe('DISABLED');
   });
 
   it('uses cascading erasure for encrypted payloads and never restores consent', async () => {

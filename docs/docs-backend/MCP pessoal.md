@@ -132,3 +132,9 @@ Os testes PostgreSQL e Redis criam e removem containers descartáveis próprios 
 A migração `20261129120000_personal_mcp_writes` cria preferências e pedidos pessoais. Aplique pelo procedimento de migração autorizado do ambiente, após revisar a migração. Não habilite escrita antes de disponibilizar o schema correspondente. O arquivo de realm local inclui o escopo opcional de escrita; ambientes existentes precisam cadastrar esse escopo, sua audiência exata e sua atribuição apenas aos clientes pessoais aprovados. Clientes com apenas leitura continuam limitados a leituras, mesmo se a conta autorizar escrita.
 
 Validação de código e testes com PostgreSQL descartável não comprovam que a migração ou a configuração OAuth já foram publicadas no ambiente final.
+
+### Chaves dos pedidos pessoais
+
+Em produção, configure `MCP_USER_PAYLOAD_KEYS` com um objeto JSON cujos valores são chaves aleatórias independentes de 32 bytes em base64 e selecione a chave de gravação com `MCP_USER_PAYLOAD_KEY_ID` (padrão `v1`). O envelope criptografado identifica a versão usada. Ao rotacionar, adicione a nova chave, selecione seu identificador e mantenha as anteriores durante a retenção dos pedidos. Todos os processos devem compartilhar o mesmo conjunto de chaves. Fora de produção, a ausência da configuração usa uma chave efêmera por processo.
+
+Propostas com arquivo só podem ser aprovadas enquanto o pedido e o upload temporário estiverem disponíveis. A listagem, a prévia final e a abertura do arquivo verificam o upload e seu hash; o prazo mostrado do pedido não estende a validade do arquivo.
