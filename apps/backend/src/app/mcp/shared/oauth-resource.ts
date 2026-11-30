@@ -28,17 +28,22 @@ export function setMcpOAuthChallenge(
   );
 }
 
+export function readMcpBearer(request: Pick<Request, 'headers'>, config: McpResourceConfig): string {
+  const originError = mcpRequestOriginError(request, config);
+  if (originError) throw new ForbiddenException(originError);
+  const authorization = request.headers.authorization;
+  const match = typeof authorization === 'string' ? /^Bearer ([A-Za-z0-9._~-]+)$/i.exec(authorization) : null;
+  if (!match || match[1].length > 16384) throw new UnauthorizedException('MCP requires a bearer credential.');
+  return match[1];
+}
+
 export async function authenticateMcpResource(
   request: Pick<Request, 'headers'>,
   config: McpResourceConfig & { allowedClients: readonly string[] },
   auth: KeycloakAuthService,
 ) {
-  const originError = mcpRequestOriginError(request, config);
-  if (originError) throw new ForbiddenException(originError);
-  const authorization = request.headers.authorization;
-  const match = typeof authorization === 'string' ? /^Bearer ([A-Za-z0-9._~-]+)$/i.exec(authorization) : null;
-  if (!match || match[1].length > 16384) throw new UnauthorizedException('MCP requires an OAuth bearer token.');
-  const user = await auth.authenticateMcpAccessToken(match[1], {
+  const token = readMcpBearer(request, config);
+  const user = await auth.authenticateMcpAccessToken(token, {
     audience: config.resourceUrl,
     allowedClients: config.allowedClients,
   });

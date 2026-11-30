@@ -1,0 +1,31 @@
+.mcp-connection {
+  max-inline-size: 42rem;
+  padding-block: 1.25rem 2rem;
+}
+
+section + section,
+section + details {
+  margin-block-start: 2rem;
+}
+
+h2 {
+  margin-block: 0 0.75rem;
+  font: var(--mat-sys-title-large);
+}
+
+p {
+  line-height: 1.5;
+}
+
+mat-form-field {
+  display: block;
+  width: 100%;
+}
+
+details {
+  margin-block: 1rem;
+}
+
+summary {
+  cursor: pointer;
+}

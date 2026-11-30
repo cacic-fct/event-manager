@@ -1,3 +1,4 @@
+import { CertificatePdfVerificationService } from './certificate-pdf-verification.service';
 import {
   BadRequestException,
   Controller,
@@ -7,36 +8,23 @@ import {
   PayloadTooLargeException,
   Post,
   Req,
-  ServiceUnavailableException,
-  UnprocessableEntityException,
   UnsupportedMediaTypeException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiHeader, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { PUBLIC_CERTIFICATE_PDF_MAX_BYTES } from '@cacic-fct/event-manager-public-contracts';
-import { TURNSTILE_ACTIONS } from '@cacic-fct/shared-utils';
 import express, { type Request } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
 import { RateLimit } from '../rate-limit/rate-limit.decorator';
 import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 import { RATE_LIMIT_POLICIES } from '../rate-limit/rate-limit.policies';
-import { TurnstileService } from '../turnstile/turnstile.service';
-import { extractCertificatePdfId } from './extract-certificate-pdf-id';
-import { PublicCertificateVerificationService } from './public-certificate-verification.service';
 
-const MAX_ACTIVE_UPLOADS = 2;
-const UPLOAD_DEADLINE_MS = 15_000;
 const readPdfBody = express.raw({ type: 'application/pdf', limit: PUBLIC_CERTIFICATE_PDF_MAX_BYTES, inflate: false });
 
 @ApiTags('Certificates')
 @Controller('certificates/validate')
 export class CertificatePdfValidationController {
-  private activeUploads = 0;
-
-  constructor(
-    private readonly turnstile: TurnstileService,
-    private readonly verification: PublicCertificateVerificationService,
-  ) {}
+  constructor(private readonly verifier: CertificatePdfVerificationService) {}
 
   @Post('pdf')
   @Public()
@@ -77,55 +65,7 @@ export class CertificatePdfValidationController {
     if (Number(request.get('Content-Length')) > PUBLIC_CERTIFICATE_PDF_MAX_BYTES) {
       throw new PayloadTooLargeException();
     }
-    if (this.activeUploads >= MAX_ACTIVE_UPLOADS) {
-      throw new ServiceUnavailableException('Certificate PDF processing is busy.');
-    }
-    if (process.env.NODE_ENV === 'production' && process.platform !== 'linux') {
-      throw new ServiceUnavailableException('Bounded certificate PDF processing is unavailable.');
-    }
-
-    // Admit before Turnstile or body buffering. Slow and aborted uploads must release their slot.
-    this.activeUploads++;
-    const extraction = new AbortController();
-    const response = request.res;
-    const cancelExtraction = () => {
-      if (!response?.writableFinished) {
-        extraction.abort();
-      }
-    };
-    response?.on('close', cancelExtraction);
-    const deadline = setTimeout(() => {
-      if (!request.complete) {
-        request.destroy();
-      }
-    }, UPLOAD_DEADLINE_MS);
-    try {
-      await this.turnstile.assertValidToken(
-        request.get('X-Turnstile-Token'),
-        request,
-        TURNSTILE_ACTIONS.certificateValidation,
-      );
-      if (request.destroyed || request.res?.destroyed) {
-        throw new BadRequestException('Certificate PDF upload was interrupted.');
-      }
-      const pdf = await this.readPdf(request);
-      clearTimeout(deadline);
-      if (request.res?.destroyed) {
-        throw new BadRequestException('Certificate PDF upload was interrupted.');
-      }
-      const certificateId = await extractCertificatePdfId(pdf, extraction.signal).catch(() => {
-        throw new BadRequestException('Could not read the certificate PDF.');
-      });
-      extraction.signal.throwIfAborted();
-      if (!certificateId) {
-        throw new UnprocessableEntityException('No unique certificate ID in the PDF body.');
-      }
-      return { certificateId, ...(await this.verification.verify(certificateId)) };
-    } finally {
-      response?.off('close', cancelExtraction);
-      clearTimeout(deadline);
-      this.activeUploads--;
-    }
+    return this.verifier.verifyPdf(request, () => this.readPdf(request), request.get('X-Turnstile-Token'));
   }
 
   private async readPdf(request: Request): Promise<Buffer> {

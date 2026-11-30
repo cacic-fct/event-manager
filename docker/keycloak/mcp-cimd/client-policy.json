@@ -1,0 +1,38 @@
+{
+  "profile": {
+    "name": "cacic-personal-mcp",
+    "description": "Automatic client metadata for the CACiC Eventos personal MCP.",
+    "executors": [
+      {
+        "executor": "client-id-metadata-document",
+        "configuration": {
+          "cimd-allow-http-scheme": false,
+          "cimd-allow-permitted-domains": [
+            "vscode.dev",
+            "code.visualstudio.com",
+            "claude.ai",
+            "localhost",
+            "127.0.0.1"
+          ],
+          "cimd-restrict-same-domain": false,
+          "cimd-required-properties": ["client_id", "redirect_uris", "token_endpoint_auth_method"]
+        }
+      }
+    ]
+  },
+  "policy": {
+    "name": "cacic-personal-mcp",
+    "description": "Allow HTTPS metadata for approved CACiC Eventos assistants.",
+    "enabled": true,
+    "conditions": [
+      {
+        "condition": "client-id-uri",
+        "configuration": {
+          "client-id-uri-scheme": ["https"],
+          "client-id-uri-allow-permitted-domains": ["vscode.dev", "claude.ai"]
+        }
+      }
+    ],
+    "profiles": ["cacic-personal-mcp"]
+  }
+}

@@ -1,3 +1,4 @@
+import { reviewWindow } from '../shared/review-pagination';
 import { lockCommandTargets, commandTargetLabels } from './transaction-freshness';
 import type {
   AdminMcpCommand,
@@ -413,13 +414,14 @@ export class AdminMcpCommandService {
     }
     return effects;
   }
-  async list(user: AuthenticatedUser, page: number): Promise<AdminMcpCommandPage> {
+  async list(user: AuthenticatedUser, page: number, id?: string, from?: string): Promise<AdminMcpCommandPage> {
+    const window = reviewWindow(page, from);
     const rows = await this.prisma.mcpAdminCommand.findMany({
-      where: { delegation: { userId: mcpUserId(user) } },
+      where: { ...window.where, ...(id ? { id } : {}), delegation: { userId: mcpUserId(user) } },
       include: { delegation: true },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: window.orderBy,
       take: 21,
-      skip: page * 20,
+      skip: window.skip,
     });
     const items: AdminMcpCommand[] = [];
     for (const row of rows.slice(0, 20)) {

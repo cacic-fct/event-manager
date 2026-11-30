@@ -72,8 +72,18 @@ export class AdminMcpOperationsController {
   @Get('proposals')
   @ApiOperation({ summary: 'Consultar fila de comandos administrativos da própria conta.' })
   @ApiResponse({ status: 200, schema: { example: { items: [], hasMore: false } } })
-  proposals(@Req() req: McpAuthenticatedRequest, @Query('page') page = '0') {
-    return this.commands.list(req.user, parseMcpInput(z.coerce.number().int().min(0).max(100), page));
+  proposals(
+    @Req() req: McpAuthenticatedRequest,
+    @Query('page') page = '0',
+    @Query('id') id?: string,
+    @Query('from') from?: string,
+  ) {
+    return this.commands.list(
+      req.user,
+      parseMcpInput(z.coerce.number().int().min(0).max(100), page),
+      id === undefined ? undefined : parseMcpInput(mcpIdSchema, id),
+      from,
+    );
   }
 
   @Post('proposals/:id/review')

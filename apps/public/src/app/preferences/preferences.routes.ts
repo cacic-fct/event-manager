@@ -13,6 +13,11 @@ export const routes: Route[] = [
     title: 'Calendário',
   },
   {
+    path: 'mcp',
+    loadComponent: () => import('./mcp-connection').then((m) => m.McpConnectionPreferences),
+    title: 'Conectar assistente',
+  },
+  {
     path: 'service-worker',
     loadComponent: () => import('./service-worker/service-worker').then((m) => m.ServiceWorker),
     title: 'Service Worker',

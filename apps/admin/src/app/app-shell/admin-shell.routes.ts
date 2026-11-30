@@ -87,8 +87,7 @@ export const routes: Route[] = [
       {
         path: 'mcp/operations',
         data: getFeatureRouteData('mcp'),
-        loadComponent: () =>
-          import('../mcp/admin-operations/admin-operations-page.component').then((m) => m.AdminOperationsPageComponent),
+        loadComponent: () => import('../mcp/mcp-inbox.component').then((m) => m.McpInboxComponent),
       },
       {
         path: '',
@@ -189,7 +188,7 @@ export const routes: Route[] = [
       ),
 
       ...guardedFeatureRoute(mcpData.path, mcpData, () =>
-        import('../mcp/mcp-page.component').then((m) => m.McpPageComponent),
+        import('../mcp/mcp-inbox.component').then((m) => m.McpInboxComponent),
       ),
 
       ...guardedFeatureRoute(contentReviewsData.path, contentReviewsData, () =>

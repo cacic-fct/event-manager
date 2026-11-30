@@ -1,4 +1,4 @@
-import { adminMcpExecution } from '../mcp/admin-operations/execution-context';
+import { isMcpExecution } from '../mcp/shared/read-context';
 import {
   BadRequestException,
   ConflictException,
@@ -85,7 +85,7 @@ export class CurrentUserContextService {
     options: ResolveCurrentUserContextOptions,
   ): Promise<ResolvedCurrentUserContext> {
     const effectiveUser = await this.resolveMergedAuthenticatedUser(authenticatedUser);
-    if (adminMcpExecution.getStore()) {
+    if (isMcpExecution()) {
       if (!effectiveUser.sub) throw new UnauthorizedException('Missing MCP identity.');
       const [storedUser, people] = await Promise.all([
         this.prisma.user.findUnique({ where: { id: effectiveUser.sub }, select: USER_SELECT }),
@@ -129,7 +129,7 @@ export class CurrentUserContextService {
       return person;
     }
 
-    if (adminMcpExecution.getStore()) throw new UnauthorizedException('MCP cannot create an implicit identity.');
+    if (isMcpExecution()) throw new UnauthorizedException('MCP cannot create an implicit identity.');
     return this.createCurrentPerson(authenticatedUser);
   }
 

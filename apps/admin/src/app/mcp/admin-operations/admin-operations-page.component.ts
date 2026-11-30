@@ -1,4 +1,6 @@
 import { commandFileLinks } from './command-files';
+import { McpWorkspaceComponent } from '../mcp-workspace.component';
+import { MatIconModule } from '@angular/material/icon';
 import { DatePipe } from '@angular/common';
 import {
   Component,
@@ -8,6 +10,7 @@ import {
   afterNextRender,
   computed,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
@@ -30,7 +33,7 @@ import type {
   AdminMcpScope,
   McpAdminSettings,
 } from '@cacic-fct/event-manager-mcp-contracts';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { auditTime, firstValueFrom } from 'rxjs';
 import { ConfirmationDialogComponent } from '../../app-shell/dialogs/confirmation-dialog.component';
 import { RealtimeApiService } from '../../graphql/realtime-api.service';
@@ -52,6 +55,8 @@ import { CommandArgumentsComponent } from './command-arguments.component';
   selector: 'app-admin-operations-page',
   imports: [
     DatePipe,
+    McpWorkspaceComponent,
+    MatIconModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -62,7 +67,6 @@ import { CommandArgumentsComponent } from './command-arguments.component';
     MatProgressBarModule,
     EventContextPickerComponent,
     ReviewQueuePaginationComponent,
-    RouterLink,
     CommandTargetsComponent,
     CommandArgumentsComponent,
   ],
@@ -78,6 +82,7 @@ export class AdminOperationsPageComponent {
   private readonly alert = viewChild<ElementRef<HTMLParagraphElement>>('alert');
   private pendingRefresh = false;
   private request = 0;
+  readonly access = input(false);
   readonly settings = signal<McpAdminSettings | null>(null);
   readonly catalog = signal<AdminMcpOperationInfo[]>([]);
   readonly delegations = signal<AdminMcpDelegation[]>([]);
@@ -89,6 +94,7 @@ export class AdminOperationsPageComponent {
   readonly page = signal(0);
   readonly serialize = serializeArgument;
   readonly commandFiles = commandFileLinks;
+  private readonly route = inject(ActivatedRoute);
   readonly creating = signal(false);
   readonly selectedCommands = signal<string[]>([]);
   readonly previews = signal<Record<string, AdminMcpCommandPreview>>({});
@@ -99,6 +105,13 @@ export class AdminOperationsPageComponent {
     () =>
       this.selectableCommands().length > 0 &&
       this.selectableCommands().every((command) => this.selectedCommands().includes(command.id)),
+  );
+  readonly visibleCommands = computed(() => {
+    const items = this.result().items;
+    return this.confirming() ? items.filter((command) => this.previews()[command.id]) : items;
+  });
+  readonly needsPersonalData = computed(() =>
+    this.catalog().some((operation) => operation.personalData && this.selected().includes(operation.field)),
   );
   readonly confirming = computed(() => Object.keys(this.previews()).length > 0);
   private readonly reviewButton = viewChild<ElementRef<HTMLButtonElement>>('reviewButton');
@@ -175,7 +188,11 @@ export class AdminOperationsPageComponent {
         this.api.settings(),
         this.api.catalog(),
         this.api.delegations(),
-        this.api.proposals(page),
+        this.api.proposals(
+          page,
+          this.route.snapshot.queryParamMap.get('proposal'),
+          this.route.snapshot.queryParamMap.has('batch') ? 'oldest' : undefined,
+        ),
       ]);
       if (request !== this.request) return;
       if (this.busy() || this.creating() || this.confirming()) {
@@ -222,6 +239,8 @@ export class AdminOperationsPageComponent {
     await this.load();
   }
   toggleCreation(open: boolean): void {
+    const clients = this.settings()?.clients;
+    if (open && clients?.length === 1) this.form.controls.clientId.setValue(clients[0].id);
     this.creating.set(open);
     if (!open) void this.refreshIfIdle();
   }
@@ -376,7 +395,9 @@ export class AdminOperationsPageComponent {
     }, event?.currentTarget);
   }
   async prepareSelected(event?: Event): Promise<void> {
-    if (this.confirming()) return;
+    if (this.confirming() || this.busy() || this.loading()) return;
+    const items = this.result().items;
+    if (items.length === 1 && this.selectable(items[0])) this.selectedCommands.set([items[0].id]);
     const commands = this.result().items.filter((command) => this.selectedCommands().includes(command.id));
     if (!commands.length || commands.some((command) => !this.selectable(command))) return;
     await this.run(async () => {

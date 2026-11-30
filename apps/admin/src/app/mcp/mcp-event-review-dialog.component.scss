@@ -78,3 +78,18 @@ h4,
     gap: 0.75rem;
   }
 }
+
+.context {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.context span {
+  flex-shrink: 0;
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-secondary-container);
+  background: var(--mat-sys-secondary-container);
+  border-radius: 1rem;
+  padding: 0.25rem 0.6rem;
+}

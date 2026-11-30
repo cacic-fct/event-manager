@@ -89,9 +89,19 @@ export class McpAdminController {
     summary: 'Consultar fila de propostas próprias, filtrada pelas permissões atuais antes da paginação.',
   })
   @ApiResponse({ status: 200, schema: { example: { items: [], hasMore: false } } })
-  listProposals(@Req() request: McpAuthenticatedRequest, @Query('page') page = '0', @Query('id') id?: string) {
+  listProposals(
+    @Req() request: McpAuthenticatedRequest,
+    @Query('page') page = '0',
+    @Query('id') id?: string,
+    @Query('from') from?: string,
+  ) {
     const parsedPage = parseMcpInput(z.coerce.number().int().min(0).max(100), page);
-    return this.proposals.list(request.user, parsedPage, id === undefined ? undefined : parseMcpInput(mcpIdSchema, id));
+    return this.proposals.list(
+      request.user,
+      parsedPage,
+      id === undefined ? undefined : parseMcpInput(mcpIdSchema, id),
+      from,
+    );
   }
 
   @Post('proposals/:id/decision')

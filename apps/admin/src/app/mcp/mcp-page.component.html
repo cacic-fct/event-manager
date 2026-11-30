@@ -1,16 +1,18 @@
+<app-mcp-workspace
+  area="events"
+  [access]="access()"
+  [locked]="busy() || loading()"
+  [description]="
+    access()
+      ? 'Escolha quais eventos cada aplicativo pode consultar ou alterar mediante aprovação.'
+      : 'Compare o que o aplicativo propôs e decida o que aplicar ao evento.'
+  "
+  (refresh)="load()">
+  <h1 id="proposals-title" #heading tabindex="-1">{{ access() ? 'Acesso aos eventos' : 'Propostas de eventos' }}</h1>
+</app-mcp-workspace>
 <section class="queue" aria-labelledby="proposals-title" [attr.aria-busy]="loading() || busy()">
-  <header class="queue-header">
-    <h1 id="proposals-title" #heading tabindex="-1">Propostas MCP</h1>
-    <div class="actions">
-      <a mat-button routerLink="/mcp/operations">Operações administrativas e esportes</a>
-      @if (proposalId()) {
-        <a mat-button routerLink="/mcp">Ver toda a fila</a>
-      }
-      <button mat-stroked-button type="button" [disabled]="busy() || loading()" (click)="load()">Atualizar fila</button>
-    </div>
-  </header>
   @if (feedback()) {
-    <p role="status">{{ feedback() }}</p>
+    <p class="notice" role="status">{{ feedback() }}</p>
   }
   @if (actionError()) {
     <p #alert role="alert" tabindex="-1">{{ actionError() }}</p>
@@ -21,238 +23,274 @@
   @if (loadError()) {
     <p role="alert">{{ loadError() }}</p>
     <button mat-button type="button" [disabled]="loading() || busy()" (click)="load()">Tentar novamente</button>
-  } @else if (settings()) {
-    <mat-accordion multi>
-      @for (proposal of result().items; track proposal.id) {
-        <mat-expansion-panel [expanded]="result().items.length === 1">
-          <mat-expansion-panel-header>
-            <mat-panel-title>
-              <span>{{ proposal.eventName }}</span>
-              <span class="proposal-summary"
-                >{{ proposal.operationLabel ?? 'Descrição' }} - {{ statusLabel(proposal.status) }} -
-                {{ clientName(proposal.clientId) }}</span
-              >
-            </mat-panel-title>
-          </mat-expansion-panel-header>
-          <div class="review-content">
-            @for (change of proposalChanges(proposal); track change.field) {
-              <section [attr.aria-label]="change.label">
-                <h2>{{ change.label }}</h2>
-                <app-review-text-comparison
-                  [before]="change.before"
-                  [after]="change.after"
-                  beforeLabel="Antes"
-                  afterLabel="Proposto"
-                  emptyLabel="Sem valor." />
-              </section>
-            }
-            <p>{{ proposal.approvalEffects }}</p>
-            @if (
-              proposal.baseUpdatedAt !== proposal.currentUpdatedAt &&
-              (!proposal.operation || proposal.operation === 'EVENT_DESCRIPTION')
-            ) {
-              <div class="current-description">
-                <h2>Descrição atual do evento</h2>
-                <p>{{ proposal.currentDescription ?? 'Sem descrição.' }}</p>
+  } @else if (settings(); as config) {
+    @if (!config.enabled || !config.proposalsEnabled) {
+      <p class="notice" role="status">
+        {{ !config.enabled ? 'O acesso MCP está desativado.' : 'O envio de novas propostas está desativado.' }}
+      </p>
+    }
+    @if (!access()) {
+      <mat-accordion multi>
+        @for (proposal of result().items; track proposal.id) {
+          <mat-expansion-panel [expanded]="result().items.length === 1">
+            <mat-expansion-panel-header>
+              <mat-panel-title>
+                <span class="record-icon"><mat-icon>event_note</mat-icon></span>
+                <span class="record-title">
+                  <strong>{{ proposal.eventName }}</strong>
+                  <span class="description"
+                    >{{ proposal.operationLabel ?? 'Descrição' }} por {{ clientName(proposal.clientId) }}</span
+                  >
+                </span>
+                <span class="status" [class.pending]="proposal.status === 'PENDING' && proposal.canApprove">{{
+                  statusLabel(proposal.status)
+                }}</span>
+              </mat-panel-title>
+            </mat-expansion-panel-header>
+            <div class="review-content">
+              @for (change of proposalChanges(proposal); track change.field) {
+                <section [attr.aria-label]="change.label">
+                  <h2>{{ change.label }}</h2>
+                  <app-review-text-comparison
+                    [before]="change.before"
+                    [after]="change.after"
+                    beforeLabel="Antes"
+                    afterLabel="Proposto"
+                    emptyLabel="Sem valor." />
+                </section>
+              }
+              <p class="effects"><mat-icon>info</mat-icon>{{ proposal.approvalEffects }}</p>
+              @if (
+                proposal.baseUpdatedAt !== proposal.currentUpdatedAt &&
+                (!proposal.operation || proposal.operation === 'EVENT_DESCRIPTION')
+              ) {
+                <div class="current-description">
+                  <h2>Descrição atual do evento</h2>
+                  <p>{{ proposal.currentDescription ?? 'Sem descrição.' }}</p>
+                </div>
+              }
+              @if (proposal.unavailableReason) {
+                <p class="notice" role="status">{{ proposal.unavailableReason }}</p>
+              }
+              @if (proposal.approvedByName) {
+                <p>Aprovada por {{ proposal.approvedByName }} em {{ proposal.decidedAt | date: 'short' }}.</p>
+              }
+              <div class="record-footer">
+                <details>
+                  <summary>Detalhes da proposta</summary>
+                  <dl class="metadata">
+                    <div>
+                      <dt>Enviada em</dt>
+                      <dd>{{ proposal.createdAt | date: 'short' }}</dd>
+                    </div>
+                    <div>
+                      <dt>Expira em</dt>
+                      <dd>{{ proposal.expiresAt | date: 'short' }}</dd>
+                    </div>
+                    <div>
+                      <dt>Versão de referência</dt>
+                      <dd>
+                        <code>{{ proposal.baseUpdatedAt }}</code>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Publicação</dt>
+                      <dd>{{ publicationLabel(proposal.publicationState) }}</dd>
+                    </div>
+                  </dl>
+                </details>
+                @if (proposal.status === 'PENDING') {
+                  <div class="actions">
+                    <button
+                      mat-button
+                      type="button"
+                      [disabled]="busy() || loading()"
+                      (click)="reject(proposal, $event)">
+                      Rejeitar proposta
+                    </button>
+                    <button
+                      mat-flat-button
+                      type="button"
+                      [disabled]="
+                        busy() ||
+                        loading() ||
+                        !config.enabled ||
+                        !config.proposalsEnabled ||
+                        !proposal.canApprove ||
+                        proposal.baseUpdatedAt !== proposal.currentUpdatedAt ||
+                        !proposal.reviewFields?.length
+                      "
+                      (click)="review(proposal, $event)">
+                      Revisar proposta
+                    </button>
+                  </div>
+                }
               </div>
-            }
-            @if (proposal.unavailableReason) {
-              <p role="status">{{ proposal.unavailableReason }}</p>
-            }
-            @if (proposal.approvedByName) {
-              <p>Aprovada por {{ proposal.approvedByName }} em {{ proposal.decidedAt | date: 'short' }}.</p>
-            }
-            <details>
-              <summary>Detalhes da proposta</summary>
-              <dl class="metadata">
-                <div>
-                  <dt>Enviada em</dt>
-                  <dd>{{ proposal.createdAt | date: 'short' }}</dd>
+            </div>
+          </mat-expansion-panel>
+        } @empty {
+          @if (!loading()) {
+            <div class="empty" role="status">
+              <mat-icon>inbox</mat-icon>
+              <h2>Nenhuma proposta para revisão.</h2>
+              <p class="supporting">As propostas dos seus aplicativos aparecerão aqui.</p>
+            </div>
+          }
+        }
+      </mat-accordion>
+      <app-review-queue-pagination
+        [page]="page()"
+        [hasNextPage]="result().hasMore"
+        [disabled]="busy() || loading()"
+        (pageChange)="load($event)" />
+    } @else {
+      <section class="access" aria-label="Aplicativos autorizados">
+        @if (config.enabled && !config.clients.length) {
+          <p class="notice">Nenhum aplicativo habilitado. Solicite a configuração à administração.</p>
+        }
+        @if (config.enabled && config.clients.length) {
+          <div class="access-tools">
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="busy()"
+              [attr.aria-expanded]="creating()"
+              (click)="toggleCreation()">
+              <mat-icon>{{ creating() ? 'close' : 'add' }}</mat-icon
+              >{{ creating() ? 'Fechar formulário' : 'Autorizar aplicativo' }}
+            </button>
+          </div>
+          @if (creating()) {
+            <section class="surface">
+              <h2>Nova autorização</h2>
+              <form [formGroup]="form" (ngSubmit)="createDelegation()">
+                <div class="fields">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Aplicativo</mat-label>
+                    <mat-select formControlName="clientId">
+                      @for (client of config.clients; track client.id) {
+                        <mat-option [value]="client.id">{{ client.name }}</mat-option>
+                      }
+                    </mat-select>
+                    <mat-error>Escolha um aplicativo.</mat-error>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Acesso autorizado</mat-label>
+                    <mat-select formControlName="capabilities" multiple>
+                      @for (option of capabilityOptions; track option.value) {
+                        <mat-option
+                          [value]="option.value"
+                          [disabled]="
+                            option.value === 'EVENT_READ' ||
+                            (isProposalCapability(option.value) && !config.proposalsEnabled)
+                          "
+                          >{{ option.label }}</mat-option
+                        >
+                      }
+                    </mat-select>
+                    <mat-error>Escolha ao menos um acesso.</mat-error>
+                    <mat-hint>
+                      Consultar eventos é obrigatório.
+                      @if (!config.proposalsEnabled) {
+                        O envio de propostas está desativado.
+                      }
+                    </mat-hint>
+                  </mat-form-field>
                 </div>
-                <div>
-                  <dt>Expira em</dt>
-                  <dd>{{ proposal.expiresAt | date: 'short' }}</dd>
-                </div>
-                <div>
-                  <dt>Versão de referência</dt>
-                  <dd>
-                    <code>{{ proposal.baseUpdatedAt }}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Publicação</dt>
-                  <dd>{{ publicationLabel(proposal.publicationState) }}</dd>
-                </div>
-              </dl>
-            </details>
-            @if (proposal.status === 'PENDING') {
-              <div class="actions">
-                <button mat-button type="button" [disabled]="busy() || loading()" (click)="reject(proposal, $event)">
-                  Rejeitar proposta
+                <h3>Eventos autorizados</h3>
+                <p class="supporting">Escolha de 1 a 20 eventos. Selecionados: {{ selectedEvents().length }}.</p>
+                <ul>
+                  @for (event of selectedEvents(); track event.id) {
+                    <li>
+                      {{ event.name }}
+                      <button
+                        mat-button
+                        type="button"
+                        [attr.aria-label]="'Remover ' + event.name"
+                        [disabled]="busy()"
+                        (click)="removeEvent(event.id)">
+                        Remover
+                      </button>
+                    </li>
+                  }
+                </ul>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="busy() || loading() || selectedEvents().length >= 20"
+                  (click)="addEvent()">
+                  Adicionar evento
                 </button>
+                <details>
+                  <summary>Validade e limite de propostas</summary>
+                  <div class="fields">
+                    <mat-form-field appearance="outline">
+                      <mat-label>Validade em horas</mat-label>
+                      <input matInput type="number" min="1" max="24" formControlName="hours" />
+                      <mat-error>Informe de 1 a 24 horas.</mat-error>
+                    </mat-form-field>
+                    <mat-form-field appearance="outline">
+                      <mat-label>Limite de propostas</mat-label>
+                      <input matInput type="number" min="1" max="20" step="1" formControlName="maxProposals" />
+                      <mat-error>Informe um número inteiro de 1 a 20.</mat-error>
+                    </mat-form-field>
+                  </div>
+                </details>
+                <p class="supporting">
+                  Acesso por {{ form.controls.hours.value }} h, com até
+                  {{ form.controls.maxProposals.value }} propostas.
+                </p>
                 <button
                   mat-flat-button
-                  type="button"
-                  [disabled]="
-                    busy() ||
-                    loading() ||
-                    !proposal.canApprove ||
-                    proposal.baseUpdatedAt !== proposal.currentUpdatedAt ||
-                    !proposal.reviewFields?.length
-                  "
-                  (click)="review(proposal, $event)">
-                  Revisar proposta
+                  type="submit"
+                  [disabled]="busy() || loading() || form.invalid || invalidCapabilities() || !selectedEvents().length">
+                  Criar autorização
                 </button>
-              </div>
-            }
-          </div>
-        </mat-expansion-panel>
-      } @empty {
-        @if (!loading()) {
-          <p role="status">Nenhuma proposta para revisão.</p>
+              </form>
+            </section>
+          }
+          <details class="connection">
+            <summary>Conectar aplicativo</summary>
+            <p>Use este endereço na configuração MCP do seu aplicativo.</p>
+            <code>{{ config.resourceUrl }}</code>
+          </details>
         }
-      }
-    </mat-accordion>
-    <app-review-queue-pagination
-      [page]="page()"
-      [hasNextPage]="result().hasMore"
-      [disabled]="busy() || loading()"
-      (pageChange)="load($event)" />
+        <h2>Aplicativos autorizados</h2>
+        @for (delegation of delegations(); track delegation.id) {
+          <article class="delegation">
+            <h3>{{ clientName(delegation.clientId) }}</h3>
+            <p>
+              {{ delegation.revokedAt ? 'Revogada' : isActive(delegation) ? 'Ativa' : 'Expirada' }}. Expira em
+              {{ delegation.expiresAt | date: 'short' }}.
+            </p>
+            <p>
+              @for (event of delegation.events; track event.id; let last = $last) {
+                {{ event.name }}{{ last ? '' : ', ' }}
+              }
+            </p>
+            <details>
+              <summary>Acesso e limites</summary>
+              <p>
+                @for (capability of delegation.capabilities; track capability; let last = $last) {
+                  {{ capabilityLabel(capability) }}{{ last ? '.' : ', ' }}
+                }
+              </p>
+              <p>{{ delegation.proposalCount }} de {{ delegation.maxProposals }} propostas enviadas.</p>
+            </details>
+            @if (isActive(delegation)) {
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="busy() || loading()"
+                (click)="revoke(delegation, $event)">
+                Revogar autorização
+              </button>
+            }
+          </article>
+        } @empty {
+          <p class="empty">Nenhum aplicativo autorizado por você.</p>
+        }
+      </section>
+    }
   }
 </section>
-@if (settings(); as config) {
-  <mat-expansion-panel class="authorizations">
-    <mat-expansion-panel-header>
-      <mat-panel-title>Aplicativos autorizados</mat-panel-title>
-    </mat-expansion-panel-header>
-    @if (!config.enabled) {
-      <p role="status">O acesso MCP está desativado.</p>
-    } @else if (!config.clients.length) {
-      <p>Nenhum aplicativo habilitado. Solicite a configuração à administração.</p>
-    } @else {
-      <details class="new-authorization">
-        <summary>Nova autorização</summary>
-        <form [formGroup]="form" (ngSubmit)="createDelegation()">
-          <div class="fields">
-            <mat-form-field>
-              <mat-label>Aplicativo</mat-label>
-              <mat-select formControlName="clientId">
-                @for (client of config.clients; track client.id) {
-                  <mat-option [value]="client.id">{{ client.name }}</mat-option>
-                }
-              </mat-select>
-              <mat-error>Escolha um aplicativo.</mat-error>
-            </mat-form-field>
-            <mat-form-field>
-              <mat-label>Acesso autorizado</mat-label>
-              <mat-select formControlName="capabilities" multiple>
-                @for (option of capabilityOptions; track option.value) {
-                  <mat-option
-                    [value]="option.value"
-                    [disabled]="
-                      option.value === 'EVENT_READ' || (isProposalCapability(option.value) && !config.proposalsEnabled)
-                    "
-                    >{{ option.label }}</mat-option
-                  >
-                }
-              </mat-select>
-              <mat-error>Escolha ao menos um acesso.</mat-error>
-              <mat-hint>Consultar eventos é obrigatório.</mat-hint>
-            </mat-form-field>
-          </div>
-          <h2>Eventos ({{ selectedEvents().length }}/20)</h2>
-          <ul>
-            @for (event of selectedEvents(); track event.id) {
-              <li>
-                {{ event.name }}
-                <button
-                  mat-button
-                  type="button"
-                  [attr.aria-label]="'Remover ' + event.name"
-                  [disabled]="busy()"
-                  (click)="removeEvent(event.id)">
-                  Remover
-                </button>
-              </li>
-            }
-          </ul>
-          <button
-            mat-stroked-button
-            type="button"
-            [disabled]="busy() || loading() || selectedEvents().length >= 20"
-            (click)="addEvent()">
-            Adicionar evento
-          </button>
-          <details>
-            <summary>Validade e limite de propostas</summary>
-            <div class="fields">
-              <mat-form-field>
-                <mat-label>Validade em horas</mat-label>
-                <input matInput type="number" min="1" max="24" formControlName="hours" />
-                <mat-error>Informe de 1 a 24 horas.</mat-error>
-              </mat-form-field>
-              <mat-form-field>
-                <mat-label>Limite de propostas</mat-label>
-                <input matInput type="number" min="1" max="20" step="1" formControlName="maxProposals" />
-                <mat-error>Informe um número inteiro de 1 a 20.</mat-error>
-              </mat-form-field>
-            </div>
-          </details>
-          <p class="supporting">
-            Validade de {{ form.controls.hours.value }} hora(s), até {{ form.controls.maxProposals.value }} propostas.
-            Suas permissões atuais continuam sendo verificadas.
-          </p>
-          <button
-            mat-flat-button
-            type="submit"
-            [disabled]="busy() || loading() || form.invalid || invalidCapabilities() || !selectedEvents().length">
-            Criar autorização
-          </button>
-        </form>
-      </details>
-      <details class="connection">
-        <summary>Conectar aplicativo</summary>
-        <p>
-          Endereço MCP: <code>{{ config.resourceUrl }}</code>
-        </p>
-      </details>
-    }
-    @if (!config.proposalsEnabled) {
-      <p role="status">O envio de novas propostas está desativado.</p>
-    }
-    @for (delegation of delegations(); track delegation.id) {
-      <article class="delegation">
-        <h2>{{ clientName(delegation.clientId) }}</h2>
-        <p>
-          {{ delegation.revokedAt ? 'Revogada' : isActive(delegation) ? 'Ativa' : 'Expirada' }}. Expira em
-          {{ delegation.expiresAt | date: 'short' }}.
-        </p>
-        <p>
-          @for (event of delegation.events; track event.id; let last = $last) {
-            {{ event.name }}{{ last ? '' : ', ' }}
-          }
-        </p>
-        <details>
-          <summary>Acesso e limites</summary>
-          <p>
-            @for (capability of delegation.capabilities; track capability; let last = $last) {
-              {{ capabilityLabel(capability) }}{{ last ? '.' : ', ' }}
-            }
-          </p>
-          <p>{{ delegation.proposalCount }} de {{ delegation.maxProposals }} propostas enviadas.</p>
-        </details>
-        @if (isActive(delegation)) {
-          <button
-            mat-stroked-button
-            type="button"
-            [disabled]="busy() || loading()"
-            (click)="revoke(delegation, $event)">
-            Revogar autorização
-          </button>
-        }
-      </article>
-    } @empty {
-      <p>Nenhum aplicativo autorizado por você.</p>
-    }
-  </mat-expansion-panel>
-}

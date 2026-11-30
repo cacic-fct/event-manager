@@ -1,3 +1,18 @@
+import { McpUserConnectionController } from './mcp/user-operations/connection.controller';
+import { McpUserConnectionKeys } from './mcp/user-operations/connection-keys';
+import { CurrentUserCertificateArchiveService } from './current-user/certificates/certificate-archive.service';
+import { McpUserConfig } from './mcp/user-operations/config';
+import { McpUserAuthGuard } from './mcp/user-operations/auth.guard';
+import { UserMcpGraphqlBridge } from './mcp/user-operations/graphql-bridge';
+import { UserMcpRestOperations } from './mcp/user-operations/rest-operations';
+import { McpReadResults } from './mcp/shared/read-results';
+import { McpReadUploads } from './mcp/shared/read-uploads';
+import {
+  McpUserToolServer,
+  McpUserTransportController,
+  McpUserMetadataController,
+} from './mcp/user-operations/transport.controller';
+import { CertificatePdfVerificationService } from './certificate/certificate-pdf-verification.service';
 import { McpAdminFileArtifactService } from './mcp/admin-operations/artifact-files';
 import { McpAdminArtifactTools } from './mcp/admin-operations/artifact-tools';
 import { McpAdminArtifactController } from './mcp/admin-operations/artifact-controller';
@@ -488,6 +503,9 @@ const schedulerProviders = useInMemoryTestInfra
     AnalyticsModule,
   ],
   controllers: [
+    McpUserTransportController,
+    McpUserMetadataController,
+    McpUserConnectionController,
     McpAdminController,
     AdminMcpOperationsController,
     McpAdminArtifactController,
@@ -758,6 +776,16 @@ const schedulerProviders = useInMemoryTestInfra
     FrozenResourceService,
     VotingIntegrationService,
     TurnstileService,
+    McpUserConfig,
+    McpUserAuthGuard,
+    UserMcpGraphqlBridge,
+    UserMcpRestOperations,
+    McpUserConnectionKeys,
+    McpUserToolServer,
+    McpReadResults,
+    McpReadUploads,
+    CertificatePdfVerificationService,
+    CurrentUserCertificateArchiveService,
     McpAdminConfig,
     AdminMcpGraphqlBridge,
     AdminMcpRestOperations,

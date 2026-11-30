@@ -247,7 +247,14 @@ export const Loading: Story = { parameters: handlers([], { slow: true }) };
 export const LoadError: Story = { parameters: handlers([], { error: true }) };
 export const Disabled: Story = { parameters: handlers([], { disabled: true }) };
 
-export const AuthorizedApplication: Story = { parameters: handlers([proposal], { delegation: true }) };
+export const AuthorizedApplication: Story = {
+  args: { access: true },
+  parameters: handlers([proposal], { delegation: true }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Revogar autorização')).toBeVisible();
+  },
+};
 
 const revisedText = 'Oficina prática com exercícios em grupo.';
 
@@ -302,5 +309,26 @@ export const CancelReview: Story = {
     await userEvent.click(dialog.getByRole('button', { name: 'Cancelar' }));
     await waitFor(() => expect(trigger).toHaveFocus());
     await expect(page.getByText(/^Conheça os fundamentos/)).toBeVisible();
+  },
+};
+
+export const ProposalHistory: Story = {
+  parameters: handlers(
+    (['PENDING', 'APPLIED', 'REJECTED', 'EXPIRED', 'REVOKED', 'STALE'] as const).map((status) => ({
+      ...proposal,
+      id: status,
+      status,
+      canApprove: status === 'PENDING',
+    })),
+  ),
+};
+
+export const CreateEventAccess: Story = {
+  args: { access: true },
+  parameters: handlers([]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Autorizar aplicativo' }));
+    await expect(canvas.getByRole('button', { name: 'Adicionar evento' })).toBeVisible();
   },
 };

@@ -7,9 +7,9 @@ import { EventContextPickerComponent, type EventContextRef } from '../shared/eve
   selector: 'app-mcp-event-dialog',
   imports: [MatButtonModule, MatDialogModule, EventContextPickerComponent],
   template: `
-    <h2 mat-dialog-title>Escolher evento para autorização</h2>
+    <h2 mat-dialog-title>Adicionar evento</h2>
     <mat-dialog-content>
-      <p>Escolha um evento específico. Expanda grupos e grandes eventos para encontrar seus eventos.</p>
+      <p>Busque pelo nome do evento. Abra um grupo ou grande evento para ver os eventos que ele reúne.</p>
       @if (selectionError()) {
         <p role="alert">{{ selectionError() }}</p>
       }

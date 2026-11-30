@@ -48,12 +48,27 @@ export async function handleMcpRequest(
           const result: unknown = JSON.parse(JSON.stringify(await work()));
           return {
             content: [{ type: 'text', text: JSON.stringify(result) }],
-            structuredContent: result as Record<string, unknown>,
+            structuredContent:
+              result !== null && typeof result === 'object' && !Array.isArray(result)
+                ? (result as Record<string, unknown>)
+                : { result },
           };
         } catch (error) {
           outcome = error instanceof HttpException && error.getStatus() < 500 ? 'DENIED' : 'FAILED';
+          const response = error instanceof HttpException ? error.getResponse() : undefined;
+          const retryAfterSeconds =
+            response &&
+            typeof response === 'object' &&
+            'retryAfterSeconds' in response &&
+            typeof response.retryAfterSeconds === 'number'
+              ? response.retryAfterSeconds
+              : undefined;
+
           return {
             isError: true,
+            ...(retryAfterSeconds !== undefined
+              ? { structuredContent: { error: { status: 429, retryAfterSeconds } } }
+              : {}),
             content: [
               {
                 type: 'text',

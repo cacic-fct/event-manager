@@ -1,3 +1,4 @@
+import { CurrentUserCertificateArchiveService } from './certificate-archive.service';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Readable } from 'node:stream';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
@@ -25,9 +26,7 @@ function setup() {
     createCertificatesArchive: jest.fn().mockResolvedValue({ fileName: 'certificados.zip', stream: archiveStream }),
   };
   const controller = new CurrentUserCertificatesDownloadController(
-    prisma as never,
-    context as never,
-    downloads as never,
+    new CurrentUserCertificateArchiveService(prisma as never, context as never, downloads as never),
   );
   const request = { user: { sub: 'user-1' } };
   return { controller, prisma, context, downloads, archiveStream, issuedAt, request };

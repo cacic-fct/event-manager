@@ -1,3 +1,4 @@
+import { mcpReadExecution } from '../../mcp/shared/read-context';
 import {
   CommitOfflineEventAttendancesInput,
   EventAttendance,
@@ -84,6 +85,7 @@ export class CurrentUserAttendanceCollectionResolver {
     @Context() context: GraphqlContext,
   ): Promise<CurrentUserAttendanceCollectionEvent[]> {
     const events = await findCurrentUserAttendanceCollectionEvents(this.collectionDeps, context);
+    if (mcpReadExecution()) return events;
     const person = await this.currentUserContext.requireCurrentPerson(context);
     const user = getAuthenticatedUser(this.currentUserContext, context);
     const collectorUserId = user?.sub;

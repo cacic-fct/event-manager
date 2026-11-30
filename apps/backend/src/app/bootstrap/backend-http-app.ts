@@ -1,3 +1,5 @@
+import { McpUserConfig, MCP_USER_METADATA_PATH, MCP_USER_PATH } from '../mcp/user-operations/config';
+import { mcpResourceHttpMiddleware } from '../mcp/shared/oauth-resource';
 import { Logger, RequestMethod, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -54,6 +56,9 @@ export function configureBackendHttpApp(app: INestApplication): void {
   app.use(cookieParser());
   app.use(requestContextMiddleware);
   app.use(mcpAdminHttpMiddleware(app.get(McpAdminConfig)));
+  app.use(
+    mcpResourceHttpMiddleware(app.get(McpUserConfig), { resource: MCP_USER_PATH, metadata: MCP_USER_METADATA_PATH }),
+  );
   // Allow bounded larger bodies only for imports and certificate ID selections.
   // Capture raw JSON bodies for signed integrations as Nest's default parser does.
   const captureRawBody = (request: IncomingMessage, _response: ServerResponse, buffer: Buffer) => {
@@ -104,7 +109,12 @@ export function configureBackendHttpApp(app: INestApplication): void {
     }
     next();
   });
-  app.setGlobalPrefix(globalPrefix, { exclude: [{ path: MCP_ADMIN_METADATA_PATH, method: RequestMethod.GET }] });
+  app.setGlobalPrefix(globalPrefix, {
+    exclude: [
+      { path: MCP_ADMIN_METADATA_PATH, method: RequestMethod.GET },
+      { path: MCP_USER_METADATA_PATH, method: RequestMethod.GET },
+    ],
+  });
   app.use(
     createDocsAuthGate({
       keycloakAuthService: app.get(KeycloakAuthService),

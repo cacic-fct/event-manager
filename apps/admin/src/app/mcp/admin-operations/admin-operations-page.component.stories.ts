@@ -1,6 +1,6 @@
 import { provideRouter } from '@angular/router';
 import { applicationConfig, type Meta, type StoryObj } from '@storybook/angular';
-import { HttpResponse, http } from 'msw';
+import { HttpResponse, delay, http } from 'msw';
 import { EMPTY } from 'rxjs';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { RealtimeApiService } from '../../graphql/realtime-api.service';
@@ -70,7 +70,14 @@ function handlers(command: AdminMcpCommand | null = sportsCommand(), readOnly = 
 export const SportsCommand: Story = { parameters: handlers() };
 export const Uncertain: Story = { parameters: handlers({ ...sportsCommand(), state: 'UNCERTAIN', canApprove: false }) };
 export const ReadOnly: Story = { parameters: handlers(null, true) };
-export const ActiveDelegation: Story = { parameters: handlers(null, false, true) };
+export const ActiveDelegation: Story = {
+  args: { access: true },
+  parameters: handlers(null, false, true),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Revogar autorização')).toBeVisible();
+  },
+};
 export const PermissionDenied: Story = {
   parameters: handlers({
     ...sportsCommand(),
@@ -82,8 +89,7 @@ export const ManualEdit: Story = {
   parameters: handlers(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Aplicar esta operação' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Editar Pontuação' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Editar Pontuação' }));
     const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
     const score = dialog.getByRole('spinbutton', { name: 'Pontuação' });
     await userEvent.clear(score);
@@ -91,17 +97,17 @@ export const ManualEdit: Story = {
     await userEvent.click(dialog.getByRole('button', { name: 'Salvar revisão' }));
     await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).not.toBeInTheDocument());
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Incluir Observações' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Conferir selecionadas (1)' }));
-    await expect(await canvas.findByRole('button', { name: 'Aprovar e executar selecionadas' })).toBeEnabled();
+    await userEvent.click(await canvas.findByRole('button', { name: 'Conferir operação' }));
+    await expect(await canvas.findByRole('button', { name: 'Aprovar e executar' })).toBeEnabled();
     await expect(canvas.getAllByText('Validado para execução').length).toBeGreaterThan(0);
     await userEvent.click(canvas.getByRole('button', { name: 'Voltar à revisão' }));
     await expect(canvas.getByRole('checkbox', { name: 'Incluir Observações' })).not.toBeChecked();
-    await userEvent.click(canvas.getByRole('button', { name: 'Editar Pontuação' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Editar Pontuação' }));
     const editor = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
     await expect(editor.getByRole('spinbutton', { name: 'Pontuação' })).toHaveValue(3);
     await userEvent.click(editor.getByRole('button', { name: 'Cancelar' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Conferir selecionadas (1)' }));
-    await expect(await canvas.findByRole('button', { name: 'Aprovar e executar selecionadas' })).toBeEnabled();
+    await userEvent.click(await canvas.findByRole('button', { name: 'Conferir operação' }));
+    await expect(await canvas.findByRole('button', { name: 'Aprovar e executar' })).toBeEnabled();
   },
 };
 
@@ -147,10 +153,9 @@ export const StaleRevision: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Aplicar esta operação' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Conferir selecionadas (1)' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Conferir operação' }));
     await expect(await canvas.findByRole('alert')).toHaveTextContent('Os dados administrativos mudaram');
-    await expect(canvas.queryByRole('button', { name: 'Aprovar e executar selecionadas' })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: 'Aprovar e executar' })).not.toBeInTheDocument();
   },
 };
 export const LostExecutionResponse: Story = {
@@ -164,15 +169,15 @@ export const LostExecutionResponse: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Aplicar esta operação' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Conferir selecionadas (1)' }));
-    await userEvent.click(await canvas.findByRole('button', { name: 'Aprovar e executar selecionadas' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Conferir operação' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Aprovar e executar' }));
     await expect(await canvas.findByRole('alert')).toHaveTextContent('interrompida');
-    await expect(canvas.getByRole('checkbox', { name: 'Aplicar esta operação' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Conferir operação' })).toBeDisabled();
   },
 };
 
 export const SearchableCatalog: Story = {
+  args: { access: true },
   parameters: {
     msw: {
       handlers: [
@@ -234,5 +239,59 @@ export const StagedFileInspection: Story = {
       '/api/admin/mcp/operations/proposals/00000000-0000-4000-8000-000000000001/files/00000000-0000-4000-8000-000000000002',
     );
     await expect(link).toHaveAttribute('rel', 'noopener');
+  },
+};
+
+export const Applying: Story = { parameters: handlers({ ...sportsCommand(), state: 'APPLYING', canApprove: false }) };
+export const Applied: Story = { parameters: handlers({ ...sportsCommand(), state: 'APPLIED', canApprove: false }) };
+export const Rejected: Story = { parameters: handlers({ ...sportsCommand(), state: 'REJECTED', canApprove: false }) };
+export const Empty: Story = { parameters: handlers(null) };
+export const BatchReview: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        http.get('/api/admin/mcp/operations/proposals', () =>
+          HttpResponse.json({
+            items: [sportsCommand(), { ...sportsCommand(), id: 'second', operationLabel: 'Atualizar outra partida' }],
+            hasMore: false,
+          }),
+        ),
+        ...handlers().msw.handlers,
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const commands = await canvas.findAllByRole('checkbox', { name: 'Aplicar esta operação' });
+    await userEvent.click(commands[0]);
+    await userEvent.click(canvas.getByRole('button', { name: 'Conferir selecionadas (1)' }));
+    await expect(await canvas.findByRole('button', { name: 'Aprovar e executar' })).toBeVisible();
+    await expect(canvas.queryByText('Atualizar outra partida')).not.toBeInTheDocument();
+  },
+};
+
+export const Loading: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        http.get('/api/admin/mcp/settings', async () => {
+          await delay('infinite');
+          return HttpResponse.json(operationSettings);
+        }),
+        ...handlers().msw.handlers,
+      ],
+    },
+  },
+};
+export const LoadError: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        http.get('/api/admin/mcp/settings', () =>
+          HttpResponse.json({ message: 'Não foi possível carregar as operações.' }, { status: 503 }),
+        ),
+        ...handlers().msw.handlers,
+      ],
+    },
   },
 };

@@ -179,6 +179,7 @@ export async function executeMcpGraphqlOperation(
   operation: PreparedMcpGraphqlOperation,
   values: Record<string, unknown>,
   contextValue: object,
+  maxOutputBytes = 512000,
 ): Promise<unknown> {
   const result = await execute({
     schema,
@@ -189,6 +190,17 @@ export async function executeMcpGraphqlOperation(
   if (result.errors?.length) {
     const error = result.errors[0];
     const original = error.originalError;
+    if (error.extensions['code'] === 'RATE_LIMITED') {
+      const retryAfterSeconds = error.extensions['retryAfterSeconds'];
+      throw new HttpException(
+        {
+          message: error.message,
+          ...(typeof retryAfterSeconds === 'number' ? { retryAfterSeconds } : {}),
+        },
+        429,
+      );
+    }
+
     if (original instanceof HttpException && original.getStatus() < 500) {
       throw new BadRequestException(error.message);
     }
@@ -197,7 +209,7 @@ export async function executeMcpGraphqlOperation(
     );
   }
   const output = result.data?.[operation.field] ?? null;
-  if (Buffer.byteLength(JSON.stringify(output)) > 512000) {
+  if (Buffer.byteLength(JSON.stringify(output)) > maxOutputBytes) {
     throw new BadRequestException('Resultado excessivo. Reduza a página ou consulte um recurso específico.');
   }
   return output;

@@ -41,8 +41,6 @@ export class CertificateIssuanceRefresh {
     private readonly eligibility: CertificateEligibilityService,
     private readonly upsertCertificate: UpsertCertificate,
     private readonly audit: CertificateIssuanceAudit,
-    private readonly notifyCertificateAvailable: (certificate: CertificateRecord) => Promise<void> = async () =>
-      undefined,
   ) {}
 
   async reissueAll(issuedById?: string): Promise<CertificateReissueResult> {
@@ -74,7 +72,12 @@ export class CertificateIssuanceRefresh {
     });
 
     const auditActor = await this.audit.resolveActor(issuedById, client);
-    return this.reissueConfigs(configs, issuedById, { auditActor, client, notify: options.notify });
+    return this.reissueConfigs(configs, issuedById, {
+      auditActor,
+      client,
+      notify: options.notify,
+      createNotifications: options.notify,
+    });
   }
 
   async refreshForPerson(personId: string, issuedById?: string): Promise<CertificateRecord[]> {
@@ -101,7 +104,6 @@ export class CertificateIssuanceRefresh {
       );
     });
 
-    await this.notifyPendingCertificates(refreshed);
     return refreshed.map(({ certificate }) => certificate);
   }
 
@@ -161,7 +163,6 @@ export class CertificateIssuanceRefresh {
       return refreshedCertificates;
     });
 
-    await this.notifyPendingCertificates(refreshed);
     return refreshed.map(({ certificate }) => certificate);
   }
 
@@ -287,7 +288,12 @@ export class CertificateIssuanceRefresh {
           const recipients = await this.eligibility.resolveEligibleRecipients(config, personId);
           const recipient = recipients.find((item) => item.person.id === personId);
           if (recipient) {
-            return this.upsertCertificate(config, recipient, issuedById, { auditActor, prisma: client });
+            return this.upsertCertificate(config, recipient, issuedById, {
+              auditActor,
+              prisma: client,
+              notify: false,
+              createNotifications: false,
+            });
           }
           await this.invalidateCertificates(config.id, [personId], issuedById, client, auditActor);
           return null;
@@ -324,14 +330,6 @@ export class CertificateIssuanceRefresh {
       );
     }
     return certificates;
-  }
-
-  private async notifyPendingCertificates(results: CertificateUpsertResult[]): Promise<void> {
-    await Promise.all(
-      results
-        .filter(({ shouldNotify }) => shouldNotify)
-        .map(({ certificate }) => this.notifyCertificateAvailable(certificate)),
-    );
   }
 
   private async invalidateCertificates(
