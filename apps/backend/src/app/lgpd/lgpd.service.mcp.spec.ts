@@ -92,6 +92,8 @@ describe('LgpdService MCP privacy', () => {
       orderBy: { createdAt: 'asc' },
     });
     expect(result.mcp).toEqual({
+      personalSettings: [],
+      personalCommands: [],
       operationDelegations: [],
       commands: [],
       delegations: [
@@ -110,6 +112,7 @@ describe('LgpdService MCP privacy', () => {
       ],
       proposals: [
         {
+          operation: undefined,
           id: 'proposal-1',
           delegationId: 'delegation-1',
           eventId: 'event-1',
@@ -194,6 +197,8 @@ describe('LgpdService MCP privacy', () => {
       orderBy: { createdAt: 'asc' },
     });
     expect(result.mcp).toEqual({
+      personalSettings: [],
+      personalCommands: [],
       operationDelegations: [delegation],
       commands: [command],
       delegations: [],
@@ -212,6 +217,63 @@ describe('LgpdService MCP privacy', () => {
     ]) {
       expect(serialized).not.toContain(forbidden);
     }
+  });
+
+  it('exports personal consent and decisions without encrypted commands or third-party snapshots', async () => {
+    const { prisma, service } = context;
+    const now = new Date();
+    prisma.mcpUserSettings.findMany.mockResolvedValue([
+      {
+        userId: 'old-user',
+        mode: 'REVIEW',
+        operationModes: { setCurrentUserInterest: 'AUTHORIZED' },
+        version: 2,
+        responsibilityAcknowledgedAt: now,
+        updatedAt: now,
+        commands: [{ payload: 'other-person-secret' }],
+      },
+    ]);
+    prisma.mcpUserCommand.findMany.mockResolvedValue([
+      {
+        id: 'personal-command',
+        userId: 'old-user',
+        clientId: 'assistant',
+        operation: 'setCurrentUserInterest',
+        state: 'APPLIED',
+        createdAt: now,
+        expiresAt: now,
+        decidedAt: now,
+        payload: 'encrypted-third-party-data',
+        fingerprint: 'private-hash',
+        idempotencyKey: 'private-replay-key',
+        currentValues: { name: 'other-person-secret' },
+      },
+    ]);
+    const result = await service.collectUserData({ userId: 'new-user' });
+    expect(result.mcp).toMatchObject({
+      personalSettings: [{ userId: 'old-user', mode: 'REVIEW' }],
+      personalCommands: [{ id: 'personal-command', operation: 'setCurrentUserInterest', state: 'APPLIED' }],
+    });
+    const serialized = JSON.stringify(result.mcp);
+    for (const secret of [
+      'encrypted-third-party-data',
+      'private-hash',
+      'private-replay-key',
+      'other-person-secret',
+      'payload',
+      'currentValues',
+    ])
+      expect(serialized).not.toContain(secret);
+    await service.scheduleDeletion({ userId: 'new-user', requestId: 'personal-request' });
+    expect(context.tx.$queryRaw).toHaveBeenCalledWith(expect.any(Array), 'mcp-admin-command:personal-user:new-user');
+    expect(context.tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      context.tx.mcpUserSettings.deleteMany.mock.invocationCallOrder[0],
+    );
+    expect(context.tx.mcpUserSettings.deleteMany).toHaveBeenCalledWith({
+      where: { userId: { in: ['new-user', 'old-user'] } },
+    });
+    await service.cancelDeletion({ userId: 'new-user', requestId: 'personal-request' });
+    expect(context.tx.mcpUserSettings.deleteMany).toHaveBeenCalledTimes(1);
   });
 
   it('deletes broad operation grants for merged users immediately and never restores them on cancellation', async () => {

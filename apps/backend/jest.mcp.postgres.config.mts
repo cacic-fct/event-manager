@@ -10,6 +10,7 @@ export default {
   testMatch: [
     '<rootDir>/src/app/mcp/mcp-admin.postgres.spec.ts',
     '<rootDir>/src/app/mcp/admin-operations/command.postgres.spec.ts',
+    '<rootDir>/src/app/mcp/user-operations/write.postgres.spec.ts',
   ],
   testPathIgnorePatterns: ['/node_modules/'],
   collectCoverage: false,

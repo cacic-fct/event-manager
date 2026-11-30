@@ -1,3 +1,8 @@
+import { McpUserWriteController, McpUserWriteSessionGuard } from './write.controller';
+import { UserMcpWriteService } from './write-service';
+import { UserMcpWriteBridge } from './write-bridge';
+import { UserMcpRestWrites } from './write-rest';
+import { McpReadUploads } from '../shared/read-uploads';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { type INestApplication, HttpException, RequestMethod, UnauthorizedException } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
@@ -75,6 +80,28 @@ describe('user MCP HTTP through the official SDK transport', () => {
     catalog: () => selected.map((definition) => ({ definition, graphql: { schema: z.strictObject({}) } })),
     execute: jest.fn(),
   };
+  const writes = {
+    settings: jest.fn(async () => ({
+      mode: 'DISABLED',
+      version: 0,
+      operationModes: {},
+      responsibilityAcknowledgedAt: null,
+    })),
+    updateSettings: jest.fn(async (_user: unknown, input: unknown) => input),
+    submit: jest.fn(async () => ({ state: 'PENDING', proposalId: '01999999-1111-7000-8000-111111111111' })),
+    status: jest.fn(),
+  };
+  const writeBridge = {
+    catalog: () => [
+      {
+        field: 'setCurrentUserInterest',
+        title: 'Atualizar interesse',
+        rateLimitReason: 'Altera apenas o interesse da própria pessoa.',
+        policy: { maxAttempts: 10, windowMs: 60000 },
+        schema: z.strictObject({ targetType: z.enum(['EVENT']), targetId: z.string(), interested: z.boolean() }),
+      },
+    ],
+  };
   const rest = { execute: jest.fn() };
   const records = new Map<string, string>();
   const redis = {
@@ -89,9 +116,15 @@ describe('user MCP HTTP through the official SDK transport', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [McpUserTransportController, McpUserMetadataController, McpUserConnectionController],
+      controllers: [
+        McpUserTransportController,
+        McpUserMetadataController,
+        McpUserConnectionController,
+        McpUserWriteController,
+      ],
       providers: [
         McpUserAuthGuard,
+        McpUserWriteSessionGuard,
         McpUserConnectionKeys,
         { provide: APP_GUARD, useClass: KeycloakScopeGuard },
         { provide: Redis, useValue: redis },
@@ -100,6 +133,10 @@ describe('user MCP HTTP through the official SDK transport', () => {
           useValue: { assertPermissions: jest.fn(), buildResourceContext: () => ({}) },
         },
         McpUserToolServer,
+        { provide: UserMcpWriteService, useValue: writes },
+        { provide: UserMcpWriteBridge, useValue: writeBridge },
+        { provide: UserMcpRestWrites, useValue: {} },
+        { provide: McpReadUploads, useValue: {} },
         { provide: McpUserConfig, useValue: config },
         { provide: KeycloakAuthService, useValue: auth },
         { provide: PrismaService, useValue: prisma },
@@ -171,7 +208,7 @@ describe('user MCP HTTP through the official SDK transport', () => {
     const setup = await fetch(`${config.resourceUrl}/setup`);
     expect(await setup.json()).toEqual({
       url: config.resourceUrl,
-      oauth: { automatic: true, clientId: null, scope: 'mcp:user:read' },
+      oauth: { automatic: true, clientId: null, scope: 'mcp:user:read mcp:user:write' },
     });
     expect((await fetch(config.metadataUrl)).status).toBe(200);
     const response = await post(call('me'));
@@ -288,7 +325,7 @@ describe('user MCP HTTP through the official SDK transport', () => {
         typ: 'Bearer',
         iat: now,
         exp: now + 300,
-        scope: 'mcp:user:read',
+        scope: 'mcp:user:read mcp:user:write',
         is_onboarded: 'true',
       });
       const signed = `${header}.${claims}`;
@@ -349,9 +386,98 @@ describe('user MCP HTTP through the official SDK transport', () => {
     expect((await fetch(config.metadataUrl)).status).toBe(404);
   });
 
+  it('requires a browser session, exact origin, JSON and the review header for consent changes', async () => {
+    const endpoint = config.resourceUrl + '/settings';
+    const body = JSON.stringify({
+      mode: 'REVIEW',
+      operationModes: {},
+      responsibilityAcknowledged: false,
+      expectedVersion: 0,
+    });
+    const session = {
+      Cookie: `${AUTH_SESSION_COOKIE_NAME}=browser-session`,
+      Origin: origin,
+      'Content-Type': 'application/json',
+      'x-mcp-review': '1',
+    };
+    for (const headers of [
+      { ...session, Cookie: '' },
+      { ...session, Authorization: 'Bearer valid-token' },
+      { ...session, Origin: 'https://untrusted.example' },
+      { ...session, 'x-mcp-review': '' },
+      { ...session, 'Content-Type': 'text/plain' },
+    ]) {
+      const response = await fetch(endpoint, { method: 'PATCH', headers, body });
+      expect([401, 403]).toContain(response.status);
+    }
+    expect(writes.updateSettings).not.toHaveBeenCalled();
+    const saved = await fetch(endpoint, { method: 'PATCH', headers: session, body });
+    expect(saved.status).toBe(200);
+    expect(saved.headers.get('Cache-Control')).toBe('no-store');
+    expect(writes.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ sub: 'reader' }), JSON.parse(body));
+    const extraOwner = await fetch(endpoint, {
+      method: 'PATCH',
+      headers: session,
+      body: JSON.stringify({ ...JSON.parse(body), userId: 'other' }),
+    });
+    expect(extraOwner.status).toBe(400);
+  });
+
+  it('blocks writes from anonymous, cookie-only and read-only clients before executing a tool', async () => {
+    for (const headers of [
+      {},
+      { Cookie: `${AUTH_SESSION_COOKIE_NAME}=browser-session` },
+      { Authorization: 'Bearer read-token' },
+    ]) {
+      const blocked = await post(call('setCurrentUserInterest'), headers);
+      expect([401, 403]).toContain(blocked.status);
+    }
+    expect(writes.submit).not.toHaveBeenCalled();
+    expect(limits.assertAllowed).not.toHaveBeenCalledWith(
+      expect.objectContaining({ policy: expect.objectContaining({ name: 'mcp-user-setCurrentUserInterest' }) }),
+    );
+  });
+
+  it('charges the write-specific quota and passes only the authenticated identity and validated arguments', async () => {
+    const writer = actor();
+    writer.oidcScopeSet.add('mcp:user:write');
+    auth.authenticateMcpAccessToken.mockResolvedValue(writer);
+    const args = { targetType: 'EVENT', targetId: 'own-event', interested: true };
+    const key = '01999999-1111-7000-8000-111111111111';
+    const envelope = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'setCurrentUserInterest',
+        arguments: { arguments: args, idempotencyKey: key },
+      },
+    };
+    const response = await post(envelope, { Authorization: 'Bearer write-token' });
+    expect(response.status).toBe(200);
+    expect((await message(response)).result.structuredContent).toMatchObject({ state: 'PENDING' });
+    expect(writes.submit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sub: writer.sub,
+        token: '',
+        claims: expect.objectContaining({ azp: writer.claims['azp'] }),
+        oidcScopeSet: new Set(writer.oidcScopeSet),
+      }),
+      'setCurrentUserInterest',
+      args,
+      key,
+    );
+    expect(limits.assertAllowed).toHaveBeenCalledWith(
+      expect.objectContaining({ policy: expect.objectContaining({ name: 'mcp-user-setCurrentUserInterest' }) }),
+    );
+  });
+
   it('publishes resource-specific OAuth metadata and the complete tool registration', async () => {
     const metadata = await fetch(config.metadataUrl);
-    expect(await metadata.json()).toMatchObject({ resource: config.resourceUrl, scopes_supported: ['mcp:user:read'] });
+    expect(await metadata.json()).toMatchObject({
+      resource: config.resourceUrl,
+      scopes_supported: ['mcp:user:read', 'mcp:user:write'],
+    });
     const response = await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const result = await message(response);
     expect(JSON.stringify(result)).toContain('validatePublicCertificatePdf');

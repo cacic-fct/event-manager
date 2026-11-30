@@ -1,3 +1,7 @@
+import { McpUserWriteController, McpUserWriteSessionGuard } from './mcp/user-operations/write.controller';
+import { UserMcpWriteService } from './mcp/user-operations/write-service';
+import { UserMcpWriteBridge } from './mcp/user-operations/write-bridge';
+import { UserMcpRestWrites } from './mcp/user-operations/write-rest';
 import { McpUserConnectionController } from './mcp/user-operations/connection.controller';
 import { McpUserConnectionKeys } from './mcp/user-operations/connection-keys';
 import { CurrentUserCertificateArchiveService } from './current-user/certificates/certificate-archive.service';
@@ -506,6 +510,7 @@ const schedulerProviders = useInMemoryTestInfra
     McpUserTransportController,
     McpUserMetadataController,
     McpUserConnectionController,
+    McpUserWriteController,
     McpAdminController,
     AdminMcpOperationsController,
     McpAdminArtifactController,
@@ -782,6 +787,10 @@ const schedulerProviders = useInMemoryTestInfra
     UserMcpRestOperations,
     McpUserConnectionKeys,
     McpUserToolServer,
+    McpUserWriteSessionGuard,
+    UserMcpWriteService,
+    UserMcpWriteBridge,
+    UserMcpRestWrites,
     McpReadResults,
     McpReadUploads,
     CertificatePdfVerificationService,

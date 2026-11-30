@@ -23,6 +23,8 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '@cacic-fct/shared-angular';
 import { firstValueFrom } from 'rxjs';
 
+import { McpPersonalAccess } from './mcp-personal-access';
+
 interface McpSetup {
   url: string;
   oauth: { automatic: boolean; clientId: string | null; scope: string } | null;
@@ -37,6 +39,7 @@ const CONNECTION_PATH = '/api/mcp/user/connection';
 @Component({
   selector: 'app-mcp-connection',
   imports: [
+    McpPersonalAccess,
     ClipboardModule,
     DatePipe,
     MatButtonModule,
@@ -56,7 +59,7 @@ export class McpConnectionPreferences {
   private readonly createButton = viewChild<ElementRef<HTMLButtonElement>>('createButton');
   private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
   readonly auth = inject(AuthService);
-  private readonly account = computed(() => this.auth.user()?.sub ?? null);
+  protected readonly account = computed(() => this.auth.user()?.sub ?? null);
 
   protected readonly setup = httpResource<McpSetup>(() =>
     this.browser ? { url: '/api/mcp/user/setup', transferCache: false } : undefined,

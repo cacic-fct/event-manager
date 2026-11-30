@@ -145,3 +145,40 @@ model McpAdminCommand {
   @@index([expiresAt])
   @@map("mcp_admin_commands")
 }
+
+// Browser-only consent. The MCP resource cannot create or increase its own authority.
+model McpUserSettings {
+  userId                        String @id
+  mode                          String @default("DISABLED")
+  operationModes                Json @default("{}")
+  version                       Int @default(0)
+  responsibilityAcknowledgedAt  DateTime?
+  updatedAt                     DateTime @updatedAt
+  commands                      McpUserCommand[]
+
+  @@map("mcp_user_settings")
+}
+
+model McpUserCommand {
+  id              String @id @default(uuid(7))
+  userId          String
+  settings        McpUserSettings @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  resource        String
+  clientId        String
+  consentVersion  Int
+  operation       String
+  // Encrypted arguments may contain personal data or scanner input.
+  payload         String
+  fingerprint     String
+  idempotencyKey  String
+  state           String @default("PENDING")
+  createdAt       DateTime @default(now())
+  expiresAt       DateTime
+  decidedAt       DateTime?
+
+  @@unique([userId, resource, clientId, idempotencyKey])
+  @@index([userId, createdAt, id])
+  @@index([state, decidedAt])
+  @@index([expiresAt])
+  @@map("mcp_user_commands")
+}

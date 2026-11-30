@@ -1,10 +1,12 @@
+import { UserMcpWriteBridge } from './write-bridge';
+import { userMcpWriteExecution } from '../shared/write-context';
 import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
 import { ForbiddenException, type INestApplication } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { Args, Context, GraphQLModule, GraphQLSchemaHost, Query, Resolver } from '@nestjs/graphql';
+import { Args, Context, GraphQLModule, GraphQLSchemaHost, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Test } from '@nestjs/testing';
 import { PublicEvent } from '../../public-events/models';
-import { EventMaterials } from '../../events/event-preparation.models';
+import { EventMaterialInput, EventMaterials } from '../../events/event-preparation.models';
 import { KeycloakScopeGuard } from '../../auth/guards/keycloak-scope.guard';
 import { KeycloakAuthService } from '../../auth/keycloak-auth.service';
 import { Public } from '../../auth/decorators/public.decorator';
@@ -33,6 +35,19 @@ function record(request: AuthenticatedRequest) {
 
 @Resolver()
 class UserReadFixture {
+  @Mutation(() => EventMaterials)
+  updateEventMaterials(
+    @Args('eventId') eventId: string,
+    @Args('links', { type: () => [EventMaterialInput] }) links: EventMaterialInput[],
+    @Context('req') request: AuthenticatedRequest,
+  ) {
+    record(request);
+    if (request.user?.sub !== 'person-user' || eventId !== 'own-event')
+      throw new ForbiddenException('Vínculo de ministrante necessário.');
+    expect(userMcpWriteExecution.getStore()?.operation).toBe('updateEventMaterials');
+    return { links, updatedAt: null };
+  }
+
   @Query(() => EventMaterials, { nullable: true })
   currentUserEventMaterials(@Args('eventId') eventId: string, @Context('req') request: AuthenticatedRequest) {
     record(request);
@@ -145,6 +160,40 @@ describe('user MCP through real Nest GraphQL guards and audience interception', 
     await expect(
       bridge.execute('currentUserEventMaterials', { eventId: 'own-event', userId: 'other' }, {} as never, actor()),
     ).rejects.toThrow();
+  });
+
+  it('executes a personal write through the same guards and audience without admin authority', async () => {
+    const writes = new UserMcpWriteBridge(
+      app.get(GraphQLSchemaHost),
+      app.get(McpUserConfig),
+      bridge,
+      {} as never,
+      {} as never,
+      {} as never,
+      audiences as never,
+      {} as never,
+    );
+    const args = { eventId: 'own-event', links: [{ title: 'Material revisado', url: 'https://example.test/file' }] };
+    const context = { id: 'proposal', version: 1, mode: 'REVIEW' as const, beforeTransaction: async () => undefined };
+    await expect(writes.execute('updateEventMaterials', args, actor(), context)).resolves.toMatchObject({
+      links: args.links,
+    });
+    expect(seen).toEqual([
+      expect.objectContaining({
+        read: false,
+        admin: false,
+        audience: principal,
+        user: expect.objectContaining({ sub: 'person-user', token: '', authenticationTransport: 'mcp' }),
+      }),
+    ]);
+    expect(auth.authenticateAccessToken).not.toHaveBeenCalled();
+    expect(auth.authenticateSession).not.toHaveBeenCalled();
+    await expect(
+      writes.execute('updateEventMaterials', { ...args, eventId: 'other-event' }, actor(), context),
+    ).rejects.toThrow('ministrante');
+    expect(userMcpWriteExecution.getStore()).toBeUndefined();
+    expect(() => writes.arguments('updateEvent', { id: 'admin-event' })).toThrow();
+    expect(() => writes.arguments('updateEventMaterials', { ...args, ownerId: 'other' })).toThrow();
   });
 
   it('does not trust request.user without the exact internal request object', async () => {

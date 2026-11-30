@@ -1,5 +1,5 @@
 import { mcpJobAttribution } from './mcp-job-attribution';
-import { adminMcpExecution } from '../mcp/admin-operations/execution-context';
+import { mcpApplyExecution } from '../mcp/shared/write-context';
 import { EventManagerKeycloakRole } from '@cacic-fct/shared-permissions';
 import {
   BadRequestException,
@@ -105,7 +105,7 @@ export class AuditLogService {
   ) {}
 
   async record(options: AuditRecordOptions, prisma: AuditPrismaClient = this.prisma): Promise<void> {
-    const mcp = adminMcpExecution.getStore();
+    const mcp = mcpApplyExecution();
     if (mcp?.phase === 'apply' && mcp.beforeTransaction && (!mcp.inTransaction || prisma === this.prisma)) {
       throw new BadRequestException('A auditoria MCP deve compartilhar a transação da alteração.');
     }

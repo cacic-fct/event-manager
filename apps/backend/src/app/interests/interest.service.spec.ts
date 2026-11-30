@@ -6,6 +6,8 @@ import { PUBLIC_EVENT_WHERE } from '../public-events/models';
 const { jest } = import.meta;
 
 const fixtureNow = Date.now();
+const audit = { record: jest.fn().mockResolvedValue(undefined) };
+beforeEach(() => audit.record.mockClear());
 
 describe('EventInterestsService', () => {
   it('gets group interest expiry from only the latest visible event', async () => {
@@ -332,11 +334,21 @@ describe('EventInterestsService', () => {
       {} as never,
       {} as never,
       { assertEventGroupMutable: jest.fn().mockResolvedValue(undefined) } as never,
+      audit as never,
       realtime as never,
     );
 
     await service.setCurrentUserInterest('person-1', { targetType: 'EVENT', targetId: 'event-1' }, true);
 
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityId: expect.any(String),
+        scope: expect.objectContaining({ eventId: 'event-1' }),
+        before: { interested: false },
+        after: { interested: true },
+      }),
+      tx,
+    );
     expect(realtime.publish).toHaveBeenCalledWith(
       'admin-event-subscriptions:event-1',
       expect.objectContaining({ type: 'INTERESTS_INVALIDATED', targetId: 'event-1' }),
@@ -363,6 +375,7 @@ describe('EventInterestsService', () => {
       {} as never,
       workspaceSubscriptions as never,
       { assertEventGroupMutable: jest.fn().mockResolvedValue(undefined) } as never,
+      audit as never,
     );
 
     const result = await service.convertInterestToSubscription({ sub: 'admin-1' } as never, {
@@ -406,6 +419,7 @@ describe('EventInterestsService', () => {
         {} as never,
         workspaceSubscriptions as never,
         {} as never,
+        audit as never,
       );
 
       await service.convertInterestToSubscription({ sub: 'admin-1' } as never, {
@@ -437,6 +451,7 @@ describe('EventInterestsService', () => {
       {} as never,
       workspaceSubscriptions as never,
       {} as never,
+      audit as never,
     );
 
     await service.convertInterestToSubscription({ sub: 'admin-1' } as never, {
@@ -475,6 +490,7 @@ describe('EventInterestsService', () => {
       {} as never,
       workspaceSubscriptions as never,
       { assertEventGroupMutable: jest.fn().mockResolvedValue(undefined) } as never,
+      audit as never,
     );
 
     await service.convertInterestToSubscription({ sub: 'admin-1' } as never, {
@@ -520,6 +536,7 @@ describe('EventInterestsService', () => {
         {} as never,
         workspaceSubscriptions as never,
         {} as never,
+        audit as never,
       );
 
       await expect(
@@ -563,6 +580,7 @@ describe('EventInterestsService', () => {
       {} as never,
       workspaceSubscriptions as never,
       { assertEventGroupMutable: jest.fn().mockResolvedValue(undefined) } as never,
+      audit as never,
     );
 
     await expect(
@@ -606,6 +624,7 @@ describe('EventInterestsService', () => {
       {} as never,
       workspaceSubscriptions as never,
       { assertEventGroupMutable: jest.fn().mockResolvedValue(undefined) } as never,
+      audit as never,
     );
 
     await expect(
@@ -651,6 +670,7 @@ describe('EventInterestsService', () => {
       eventSubscriptions as never,
       {} as never,
       frozen as never,
+      audit as never,
     );
     const actor = { sub: 'admin-1' };
 
@@ -694,6 +714,7 @@ describe('EventInterestsService', () => {
       eventSubscriptions as never,
       {} as never,
       frozen as never,
+      audit as never,
     );
 
     await service.convertInterestToSubscription(actor as never, {
@@ -719,6 +740,7 @@ function serviceFor(prisma: ReturnType<typeof createPrisma>): EventInterestsServ
     {} as never,
     {} as never,
     { assertEventGroupMutable: jest.fn().mockResolvedValue(undefined) } as never,
+    audit as never,
   );
 }
 

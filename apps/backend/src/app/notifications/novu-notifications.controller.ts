@@ -190,6 +190,14 @@ export class NovuNotificationsController {
     });
   }
 
+  async currentPushRegistration(request: RequestWithUser, endpoint: string) {
+    const recipient = await this.currentRecipient(request);
+    return {
+      subscriberId: recipient.subscriberId,
+      subscriptions: await this.webPush.subscriptionState(recipient.subscriberId, endpoint),
+    };
+  }
+
   @Public()
   @Post('push-webhook')
   @HttpCode(200)

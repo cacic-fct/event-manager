@@ -1,0 +1,66 @@
+<h2 id="permission-heading" #permissionHeading tabindex="-1">Permissões do assistente</h2>
+<p>Escolha como os assistentes conectados podem agir na sua conta.</p>
+<mat-radio-group
+  aria-labelledby="permission-heading"
+  [value]="draft()"
+  [disabled]="busy()"
+  (change)="draft.set($event.value)">
+  @for (option of options; track option.mode) {
+  <mat-radio-button [value]="option.mode">
+    <strong>{{ option.title }}</strong>
+    <span>{{ option.description }}</span>
+  </mat-radio-button>
+  }
+</mat-radio-group>
+@if (draft() !== 'DISABLED') {
+<details #advanced (toggle)="advancedOpen.set(advanced.open)">
+  <summary>Avançado: permissões por operação</summary>
+  @if (advanced.open) {
+  <p>Escolha quais operações precisam de revisão e quais o assistente pode aplicar automaticamente.</p>
+  @if (catalog.isLoading()) {
+  <p role="status">Carregando operações…</p>
+  } @else if (catalog.hasValue()) {
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Buscar operação</mat-label>
+    <input matInput type="search" #query [value]="search()" (input)="search.set(query.value)" />
+  </mat-form-field>
+  <ul aria-label="Permissões por operação">
+    @for (item of filteredOperations(); track item.operation) {
+    <li>
+      <label [for]="'mode-' + item.operation">{{ item.title }}</label>
+      <small [id]="'details-' + item.operation">{{ item.description }}</small>
+      <select
+        #mode
+        [id]="'mode-' + item.operation"
+        [attr.aria-describedby]="'details-' + item.operation"
+        [value]="overrides()[item.operation] ?? ''"
+        [disabled]="busy()"
+        (change)="changeOverride(item.operation, mode.value)">
+        <option value="">Usar padrão</option>
+        <option value="REVIEW">Sempre revisar</option>
+        <option value="AUTHORIZED">Aprovar automaticamente</option>
+      </select>
+    </li>
+    } @empty {
+    <li>Nenhuma operação encontrada.</li>
+    }
+  </ul>
+  } @else if (catalog.error()) {
+  <p role="alert">Não foi possível carregar as operações.</p>
+  <button matButton="outlined" (click)="catalog.reload()">Tentar novamente</button>
+  } }
+</details>
+} @if (dirty() && needsAcknowledgement()) {
+<mat-checkbox [checked]="acknowledged()" [disabled]="busy()" (change)="acknowledged.set($event.checked)">
+  Entendo que o assistente pode agir sem pedir minha aprovação e assumo a responsabilidade pelas alterações que ele
+  fizer na minha conta.
+</mat-checkbox>
+} @if (dirty()) {
+<button
+  matButton="filled"
+  type="button"
+  [disabled]="busy() || (needsAcknowledgement() && !acknowledged())"
+  (click)="submit()">
+  Salvar permissão
+</button>
+}

@@ -51,3 +51,4 @@ export * from './lib/guards/redirect-authenticated';
 export * from './lib/turnstile/cloudflare-turnstile.component';
 export * from './lib/turnstile/cloudflare-turnstile.config';
 export * from './lib/turnstile/cloudflare-turnstile.service';
+export * from './lib/review-text-comparison.component';

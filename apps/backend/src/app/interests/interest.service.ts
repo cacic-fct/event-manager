@@ -7,7 +7,8 @@ import {
   type SubscriptionStatus as SubscriptionStatusValue,
 } from '@cacic-fct/shared-data-types';
 import { Permission } from '@cacic-fct/shared-permissions';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditLogEntityType, AuditLogOperation, Prisma, PrismaClient } from '@prisma/client';
 import { type AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { AuthorizationPolicyService } from '../authorization/authorization-policy.service';
 import { FrozenResourceService } from '../common/frozen-resource.service';
@@ -73,6 +74,7 @@ export class EventInterestsService {
     private readonly eventSubscriptions: CurrentUserEventSubscriptionService,
     private readonly workspaceSubscriptions: EventSubscriptionsResolver,
     private readonly frozenResources: FrozenResourceService,
+    private readonly audit: AuditLogService,
     @Inject(RealtimeInvalidationService)
     @Optional()
     private readonly realtime: Pick<RealtimeInvalidationService, 'scope' | 'publish'> = {
@@ -190,6 +192,7 @@ export class EventInterestsService {
             where: { id: existing.id },
             data: { deletedAt: new Date() },
           });
+          await this.recordInterest(tx, actor, existing.id, personId, normalizedTarget, true, false);
         }
         return null;
       }
@@ -201,7 +204,7 @@ export class EventInterestsService {
         });
       }
 
-      return tx.eventInterest.create({
+      const created = await tx.eventInterest.create({
         data: {
           personId,
           ...this.targetCreateData(normalizedTarget),
@@ -209,10 +212,42 @@ export class EventInterestsService {
         },
         select: INTEREST_SELECT,
       });
+      await this.recordInterest(tx, actor, created.id, personId, normalizedTarget, false, true);
+      return created;
     });
 
     await this.publishTargetInvalidations(normalizedTarget);
     return result ? this.toModel(result) : null;
+  }
+
+  private recordInterest(
+    tx: Prisma.TransactionClient,
+    actor: AuthenticatedUser | undefined,
+    id: string,
+    personId: string,
+    target: InterestTarget,
+    before: boolean,
+    after: boolean,
+  ) {
+    return this.audit.record(
+      {
+        entityType: AuditLogEntityType.SYSTEM,
+        entityId: id,
+        entityLabel: 'Interesse em evento',
+        operation: AuditLogOperation.UPDATE,
+        actor,
+        scope: {
+          eventId: target.targetType === 'EVENT' ? target.targetId : undefined,
+          eventGroupId: target.targetType === 'EVENT_GROUP' ? target.targetId : undefined,
+          majorEventId: target.targetType === 'MAJOR_EVENT' ? target.targetId : undefined,
+        },
+        before: { interested: before },
+        after: { interested: after },
+        metadata: { personId, ...target },
+        summary: after ? 'Interesse registrado.' : 'Interesse removido.',
+      },
+      tx,
+    );
   }
 
   async listAdminInterests(

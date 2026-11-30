@@ -175,6 +175,8 @@ function createPrismaMock() {
     externalAccountMergeOperation: {
       findMany: jest.fn(),
     },
+    mcpUserSettings: findManyDelegate(),
+    mcpUserCommand: findManyDelegate(),
     mcpAdminOperationDelegation: findManyDelegate(),
     mcpAdminCommand: findManyDelegate(),
     mcpAdminDelegation: findManyDelegate(),
@@ -228,6 +230,8 @@ function createTransactionMock() {
   });
 
   return {
+    mcpUserSettings: deleteManyDelegate(),
+    mcpUserCommand: writeManyDelegate(),
     mcpAdminCommand: writeManyDelegate(),
     mcpAdminOperationDelegation: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     mcpAdminProposal: writeManyDelegate(),

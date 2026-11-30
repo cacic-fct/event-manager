@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { adminMcpExecution } from '../mcp/admin-operations/execution-context';
+import { mcpApplyExecution } from '../mcp/shared/write-context';
 
 // Attribution alone carries no execution identity, permission or delegation capability.
 export const mcpJobAttribution = new AsyncLocalStorage<Record<string, string>>();
@@ -25,7 +25,7 @@ export function readMcpAttribution(value: unknown): Record<string, string> | und
 }
 
 export function currentMcpAttribution(): Record<string, string> | undefined {
-  const context = adminMcpExecution.getStore();
+  const context = mcpApplyExecution();
   if (context?.phase !== 'apply' || !context.proposalId) return undefined;
   return readMcpAttribution({
     source: 'mcp',

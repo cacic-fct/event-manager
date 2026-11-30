@@ -1,3 +1,8 @@
+import { isNonNullType } from 'graphql';
+import { USER_MCP_REST_WRITES } from './write-rest-catalog';
+import { SportsParticipantMutationsResolver } from '../../sports/sports-participant-mutations.resolver';
+import { USER_MCP_WRITE_OPERATIONS } from './write-catalog';
+import { UserMcpWriteBridge } from './write-bridge';
 import { McpServer } from '@modelcontextprotocol/server';
 import { GraphQLSchemaHost } from '@nestjs/graphql';
 import { McpUserToolServer } from './transport.controller';
@@ -84,27 +89,62 @@ describe('user MCP catalog against the actual Nest schema', () => {
           SportsPublicReadResolver,
           SportsCurrentUserReadResolver,
           SportsAutoroutingResolver,
+          SportsParticipantMutationsResolver,
           TicketPurchasesResolver,
           TicketsResolver,
           WeatherResolver,
         ]);
       const errors: string[] = [];
-      for (const operation of USER_MCP_OPERATIONS) {
+      for (const operation of [...USER_MCP_OPERATIONS, ...USER_MCP_WRITE_OPERATIONS]) {
         try {
           prepareMcpGraphqlOperation(schema, operation);
         } catch (error) {
           errors.push(operation.field + ': ' + String(error));
         }
       }
+      for (const operation of [...USER_MCP_WRITE_OPERATIONS, ...USER_MCP_REST_WRITES]) {
+        if (operation.current.field === 'currentUserPrivacySettings') continue;
+        const query = schema.getQueryType()?.getFields()[operation.current.field];
+        expect(query).toBeDefined();
+        const mappings = operation.current.arguments;
+        for (const argument of query?.args ?? []) {
+          if (isNonNullType(argument.type) && argument.defaultValue === undefined) {
+            expect({
+              operation: operation.field,
+              argument: argument.name,
+              mapped: Object.hasOwn(mappings, argument.name),
+            }).toEqual({ operation: operation.field, argument: argument.name, mapped: true });
+          }
+        }
+      }
       expect(errors).toEqual([]);
       const config = { resourceUrl: 'https://example.test/api/mcp/user' } as McpUserConfig;
       const bridge = new UserMcpGraphqlBridge({ schema } as GraphQLSchemaHost, config);
-      const tools = new McpUserToolServer(bridge, {} as never, {} as never, config);
+      const writeBridge = new UserMcpWriteBridge(
+        { schema } as GraphQLSchemaHost,
+        config,
+        bridge,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      const tools = new McpUserToolServer(
+        bridge,
+        {} as never,
+        {} as never,
+        config,
+        {} as never,
+        writeBridge,
+        {} as never,
+        {} as never,
+      );
       const registration = jest.spyOn(McpServer.prototype, 'registerTool');
       try {
         const server = await tools.create({ ip: '127.0.0.1' } as never, async () => ({ content: [] }));
         expect(server).toBeDefined();
-        expect(registration).toHaveBeenCalledTimes(101);
+        expect(registration).toHaveBeenCalledTimes(101 + writeBridge.catalog().length + 3);
       } finally {
         registration.mockRestore();
       }

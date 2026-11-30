@@ -281,6 +281,7 @@ describe('DataTransferJournalService', () => {
         operation: AuditLogOperation.REVERT,
         revertTargetId: batch.id,
         permission: Permission.DataTransfer.Undo,
+        metadata: { batchId: batch.id, dataTransferBatchId: batch.id },
       }),
     });
   });

@@ -47,7 +47,7 @@ export class McpReadUploads {
     return { uploadId, nextOffset };
   }
 
-  async consume(owner: string, uploadId: string, signal?: AbortSignal): Promise<Buffer> {
+  async read(owner: string, uploadId: string, signal?: AbortSignal): Promise<Buffer> {
     signal?.throwIfAborted();
     const key = this.key(owner, uploadId);
     const read = new Command('mget', [key, `${key}:bytes`], { replyEncoding: null });
@@ -59,6 +59,12 @@ export class McpReadUploads {
     if (!bytes || bytes.length !== sizeBytes || createHash('sha256').update(bytes).digest('hex') !== sha256) {
       throw new BadRequestException('Envie o PDF completo e confira seu SHA-256.');
     }
+    return bytes;
+  }
+
+  async consume(owner: string, uploadId: string, signal?: AbortSignal): Promise<Buffer> {
+    const bytes = await this.read(owner, uploadId, signal);
+    const key = this.key(owner, uploadId);
     if ((await this.redis.eval(CONSUME, 2, key, `${key}:bytes`)) !== 1) {
       throw new NotFoundException('PDF temporário indisponível.');
     }

@@ -1032,6 +1032,24 @@ export const AUDIENCE_RELATIONS = {
       ownsRelation: true,
     },
   ],
+  McpUserSettings: [
+    {
+      name: 'commands',
+      type: 'McpUserCommand',
+      isList: true,
+      isRequired: true,
+      ownsRelation: false,
+    },
+  ],
+  McpUserCommand: [
+    {
+      name: 'settings',
+      type: 'McpUserSettings',
+      isList: false,
+      isRequired: true,
+      ownsRelation: true,
+    },
+  ],
   PeopleMergeOperation: [
     {
       name: 'targetPerson',
@@ -3526,6 +3544,26 @@ export const PRISMA_MODEL_IDENTITIES = {
   },
   McpAdminCommand: {
     table: 'mcp_admin_commands',
+    labelColumn: null,
+    idFields: [
+      {
+        name: 'id',
+        column: 'id',
+      },
+    ],
+  },
+  McpUserSettings: {
+    table: 'mcp_user_settings',
+    labelColumn: null,
+    idFields: [
+      {
+        name: 'userId',
+        column: 'userId',
+      },
+    ],
+  },
+  McpUserCommand: {
+    table: 'mcp_user_commands',
     labelColumn: null,
     idFields: [
       {

@@ -77,7 +77,7 @@ describe('user MCP environment and local OAuth setup', () => {
     expect(client?.publicClient).toBe(true);
     expect(client?.consentRequired).toBe(true);
     expect(client?.attributes['pkce.code.challenge.method']).toBe('S256');
-    expect(client?.optionalClientScopes).toEqual(['mcp:user:read']);
+    expect(client?.optionalClientScopes).toEqual(['mcp:user:read', 'mcp:user:write']);
     expect(client?.defaultClientScopes).toEqual(['mcp-user-identity']);
     expect(realm.clientScopeMappings['cacic-event-manager'].find((entry) => entry.client === client?.clientId)).toEqual(
       {
