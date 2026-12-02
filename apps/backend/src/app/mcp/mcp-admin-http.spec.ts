@@ -198,6 +198,15 @@ describe('Admin MCP HTTP and official SDK boundaries', () => {
     expect(log.denied).toHaveBeenCalledWith({ tool: 'authenticate' });
   });
 
+  it('passes the requested event order and page size through the MCP tool', async () => {
+    reads.listEvents.mockResolvedValueOnce({ events: [], nextOffset: null });
+    const args = { delegationId, sort: 'createdAtDesc', limit: 3 };
+    const response = await rpc('tools/call', { name: 'list_events', arguments: args });
+
+    expect((await message(response)).result.isError).toBeFalsy();
+    expect(reads.listEvents).toHaveBeenCalledWith(expect.anything(), { ...args, offset: 0 });
+  });
+
   it.each(['2026-07-28', '2025-11-25', '2025-06-18'])(
     'lists only explicit safe tools for protocol %s',
     async (version) => {

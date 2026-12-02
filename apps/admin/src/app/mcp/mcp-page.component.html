@@ -11,6 +11,12 @@
   <h1 id="proposals-title" #heading tabindex="-1">{{ access() ? 'Acesso aos eventos' : 'Propostas de eventos' }}</h1>
 </app-mcp-workspace>
 <section class="queue" aria-labelledby="proposals-title" [attr.aria-busy]="loading() || busy()">
+  @if (access()) {
+    <p class="supporting scope-help">
+      Para autorizar um grupo de eventos ou um grande evento, use
+      <a routerLink="/mcp" [queryParams]="{ access: 'operations' }">Operações administrativas</a>.
+    </p>
+  }
   @if (feedback()) {
     <p class="notice" role="status">{{ feedback() }}</p>
   }
@@ -198,7 +204,9 @@
                   </mat-form-field>
                 </div>
                 <h3>Eventos autorizados</h3>
-                <p class="supporting">Escolha de 1 a 20 eventos. Selecionados: {{ selectedEvents().length }}.</p>
+                <p class="supporting">
+                  Escolha de 1 a 20 eventos individuais. Selecionados: {{ selectedEvents().length }}.
+                </p>
                 <ul>
                   @for (event of selectedEvents(); track event.id) {
                     <li>

@@ -22,7 +22,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import type {
   McpAdminCapability,
   McpAdminDelegation,
@@ -67,6 +67,7 @@ const STATUS_LABELS: Record<McpProposalStatus, string> = {
     MatSelectModule,
     ReviewTextComparisonComponent,
     ReviewQueuePaginationComponent,
+    RouterLink,
   ],
   templateUrl: './mcp-page.component.html',
   styleUrl: './mcp-page.component.scss',

@@ -61,6 +61,21 @@ describe('MCP review navigation', () => {
     expect(operations.proposals).toHaveBeenLastCalledWith(0, null, 'oldest');
   });
 
+  it('opens administrative authorizations by default and links individual-event access back to them', async () => {
+    const { harness } = await setup('/mcp');
+    const root = harness.routeNativeElement;
+    const authorizations = Array.from(root?.querySelectorAll<HTMLAnchorElement>('nav a') ?? []).find((link) =>
+      link.textContent.includes('Autorizações'),
+    );
+    expect(authorizations?.getAttribute('href')).toBe('/mcp?access=operations');
+
+    await harness.navigateByUrl('/mcp?access=events');
+    await harness.fixture.whenStable();
+    const operationsLink = harness.routeNativeElement?.querySelector<HTMLAnchorElement>('.queue > p a');
+    expect(operationsLink?.getAttribute('href')).toBe('/mcp?access=operations');
+    expect(operationsLink?.textContent).toContain('Operações administrativas');
+  });
+
   it('finishes pagination before applying a realtime invalidation to the new page', async () => {
     const { harness, operations, invalidations } = await setup('/mcp');
     const component: McpInboxComponent = harness.routeDebugElement?.componentInstance;

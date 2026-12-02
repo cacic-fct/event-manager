@@ -1,9 +1,12 @@
 import { provideRouter } from '@angular/router';
 import { applicationConfig, type Meta, type StoryObj } from '@storybook/angular';
 import { HttpResponse, delay, http } from 'msw';
-import { EMPTY } from 'rxjs';
+import { EMPTY, of } from 'rxjs';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { AdminEventContextApiService } from '../../graphql/admin-event-context-api.service';
 import { RealtimeApiService } from '../../graphql/realtime-api.service';
+import { PermissionsService } from '../../permissions/permissions.service';
+import { contextStoryGroup, contextStoryMajor, contextStoryPage } from '../../shared/event-context-story.fixtures';
 import { AdminOperationsPageComponent } from './admin-operations-page.component';
 import { operationSettings, sportsCommand, sportsOperation } from './admin-operations.fixtures';
 import type { AdminMcpCommand, AdminMcpCommandReview } from '@cacic-fct/event-manager-mcp-contracts';
@@ -178,6 +181,20 @@ export const LostExecutionResponse: Story = {
 
 export const SearchableCatalog: Story = {
   args: { access: true },
+  decorators: [
+    applicationConfig({
+      providers: [
+        {
+          provide: AdminEventContextApiService,
+          useValue: { listPage: (options: Parameters<typeof contextStoryPage>[0]) => of(contextStoryPage(options)) },
+        },
+        {
+          provide: PermissionsService,
+          useValue: { evaluateWorkspacePermissions: async () => undefined, has: () => true },
+        },
+      ],
+    }),
+  ],
   parameters: {
     msw: {
       handlers: [
@@ -203,6 +220,9 @@ export const SearchableCatalog: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByText('Autorizar aplicativo'));
+    await expect(await canvas.findByRole('button', { name: `Selecionar ${contextStoryMajor.name}` })).toBeEnabled();
+    await userEvent.click(canvas.getByRole('button', { name: `Expandir ${contextStoryMajor.name}` }));
+    await expect(await canvas.findByRole('button', { name: `Selecionar ${contextStoryGroup.name}` })).toBeEnabled();
     await userEvent.type(await canvas.findByRole('searchbox', { name: 'Buscar operações' }), 'contas');
     await expect(canvas.getByText('1 operação encontrada.')).toBeVisible();
     await userEvent.click(canvas.getByText('Contas', { exact: true }));

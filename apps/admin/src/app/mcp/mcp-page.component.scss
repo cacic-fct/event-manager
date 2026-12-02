@@ -1,5 +1,8 @@
 @use 'workspace';
 @include workspace.access-form;
+.scope-help a {
+  color: var(--mat-sys-primary);
+}
 .queue,
 .review-content {
   display: grid;

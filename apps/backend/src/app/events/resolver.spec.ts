@@ -287,6 +287,33 @@ describe('EventsResolver', () => {
     );
   });
 
+  it('keeps explicit group and major-event filters when applying membership flags', async () => {
+    const prisma = { event: { findMany: jest.fn().mockResolvedValue([]) } };
+    const authorizationPolicy = { accessibleEventTargets: jest.fn().mockResolvedValue(null) };
+    const resolver = new EventsResolver(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      authorizationPolicy as never,
+    );
+    const context = { req: { user: { sub: 'user-1' } } } as never;
+
+    await resolver.events(context, undefined, undefined, undefined, 'major-1', 'group-1', true, true);
+    expect(prisma.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { deletedAt: null, eventGroupId: 'group-1', majorEventId: 'major-1' } }),
+    );
+
+    prisma.event.findMany.mockClear();
+    await expect(
+      resolver.events(context, undefined, undefined, undefined, 'major-1', 'group-1', false, true),
+    ).resolves.toEqual([]);
+    await expect(
+      resolver.events(context, undefined, undefined, undefined, 'major-1', 'group-1', true, false),
+    ).resolves.toEqual([]);
+    expect(prisma.event.findMany).not.toHaveBeenCalled();
+  });
+
   it('uses Typesense rank for unscoped event searches before applying pagination', async () => {
     const prisma = {
       event: {

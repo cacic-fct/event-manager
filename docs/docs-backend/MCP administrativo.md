@@ -4,6 +4,10 @@ O endpoint `/api/mcp/admin` atende consultas e propostas administrativas. O cat�
 
 O MCP nunca aprova ou executa uma alteração diretamente, inclusive para `super-admin`. A fila em `/admin/mcp` reúne eventos, esportes e demais operações em ordem de envio, das mais antigas às mais recentes. Abra uma proposta para conferir seus detalhes ou selecione a revisão em lote quando houver várias operações administrativas. **Autorizações** permite configurar o acesso a eventos e o acesso administrativo. Os links diretos de revisão existentes continuam abrindo a proposta correspondente.
 
+**Autorizações** abre em **Operações administrativas**, onde é possível escolher um evento, grupo de eventos ou grande evento e as operações permitidas. Use **Eventos individuais** para selecionar até 20 eventos explicitamente e habilitar as ferramentas específicas de eventos, como `list_events`. Para consultar um grupo ou grande evento com uma delegação de operações, autorize `admin_eventGroup` ou `admin_majorEvent`. Use `admin_events` com `eventGroupId` para listar os eventos de um grupo. Para percorrer um grande evento, consulte `admin_events` e `admin_eventGroups` com `majorEventId` e consulte os eventos de cada grupo com `eventGroupId`.
+
+`list_events` retorna até 10 eventos por página. Por padrão, segue a ordem crescente de data de início. Para obter os três eventos criados mais recentemente dentro da delegação, use `limit: 3` e `sort: "createdAtDesc"`. Para ordenar pela data de início mais recente, use `sort: "startDateDesc"`.
+
 ## Catálogo amplo e delegação
 
 O catálogo é uma allowlist estática em `admin-operations/catalog.ts`, com exclusões explícitas. Não existe ferramenta para enviar GraphQL, SQL, código ou HTTP arbitrários. Cada consulta tem sua ferramenta `admin_<operação>` e cada alteração, `propose_admin_<operação>`. A consulta usa uma projeção fixa do servidor; o cliente não escolhe campos nem documentos. Os serviços originais, guards, pipes, público-alvo e regras de domínio são reutilizados por execução interna com capacidade de identidade inacessível por headers ou argumentos HTTP.
@@ -122,6 +126,8 @@ O realm local fixa Keycloak 26.2. O cadastro usa o mecanismo de scopes/audience 
 - Encaminhe `/.well-known/oauth-protected-resource/api/mcp/admin` ao backend no proxy, além de `/api/mcp/admin`. Os metadados indicam o issuer e os scopes disponíveis. O Compose inclui a rota exata de metadados na regra do backend.
 - Valide login, consentimento, PKCE, `resource`, audience, renovação e revogação com cada cliente de IA. Crie uma delegação limitada e confirme negativas entre eventos, SSE, revisão obsoleta, rejeição, aprovação e atribuição na auditoria.
 - Habilite propostas apenas depois dessa verificação. Publicação no proxy, emissão real de tokens e entrega SSE entre instâncias são verificações separadas dos testes locais.
+
+Para integrar o Codex, preencha o ID do cliente dedicado na seção `oauth` do servidor MCP e use o mesmo callback no Codex e em **Valid redirect URIs** do Keycloak. Para um teste local com porta fixa e issuer com suporte ao parâmetro `iss`, a configuração do Codex pode usar `callback_url = "http://127.0.0.1:8765/callback"` e `callback_port = 8765`. Use `codex mcp login <nome-do-servidor> --scopes mcp:admin:read` para verificar somente consultas. O login OAuth e a autorização de recursos no painel são etapas separadas. Consulte a [documentação de OAuth do Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration-and-callbacks).
 
 Para verificar transações, conflitos, rollback, constraints e cascatas em um PostgreSQL descartável:
 

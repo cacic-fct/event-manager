@@ -23,7 +23,7 @@ import {
   mcpPreparationProposalSchema,
   mcpLivestreamProposalSchema,
 } from './mcp-admin-change-policy';
-import { mcpDescriptionProposalSchema, mcpEventToolSchema } from './mcp-admin.schemas';
+import { mcpDescriptionProposalSchema, mcpEventToolSchema, mcpListEventsSchema } from './mcp-admin.schemas';
 import { mcpProtectedResourceMetadata } from './shared/oauth-resource';
 import { mcpIdSchema } from './shared/schemas';
 import {
@@ -69,11 +69,11 @@ export class McpAdminToolServer {
       {
         title: 'Listar eventos delegados',
         description:
-          'List up to ten events within a delegation and current event-read permissions, filtered before pagination. Drafts are administrative data.',
-        inputSchema: z.strictObject({ delegationId: mcpIdSchema, offset: z.number().int().min(0).max(20).default(0) }),
+          'List delegated events within current event-read permissions. Defaults to ten events by earliest start date. Use createdAtDesc for the newest created events or startDateDesc for the latest scheduled start dates. Drafts are administrative data.',
+        inputSchema: mcpListEventsSchema,
         annotations: MCP_READ_ANNOTATIONS,
       },
-      ({ delegationId, offset }) => execute(() => this.reads.listEvents(user, delegationId, offset)),
+      (input) => execute(() => this.reads.listEvents(user, input)),
     );
     server.registerTool(
       'get_event',

@@ -26,7 +26,7 @@ import { RouterLink } from '@angular/router';
           <a routerLink="/mcp" [attr.aria-current]="access() ? null : 'page'"> <mat-icon>inbox</mat-icon>Propostas </a>
           <a
             routerLink="/mcp"
-            [queryParams]="{ access: area() === 'operations' ? 'operations' : 'events' }"
+            [queryParams]="{ access: area() === 'events' ? 'events' : 'operations' }"
             [attr.aria-current]="access() ? 'page' : null">
             <mat-icon>key</mat-icon>Autorizações
           </a>
@@ -37,15 +37,15 @@ import { RouterLink } from '@angular/router';
         <nav class="scopes" aria-label="Tipo de autorização">
           <a
             routerLink="/mcp"
-            [queryParams]="{ access: 'events' }"
-            [attr.aria-current]="area() === 'events' ? 'page' : null"
-            >Acesso a eventos</a
-          >
-          <a
-            routerLink="/mcp"
             [queryParams]="{ access: 'operations' }"
             [attr.aria-current]="area() === 'operations' ? 'page' : null"
             >Operações administrativas</a
+          >
+          <a
+            routerLink="/mcp"
+            [queryParams]="{ access: 'events' }"
+            [attr.aria-current]="area() === 'events' ? 'page' : null"
+            >Eventos individuais</a
           >
         </nav>
       }

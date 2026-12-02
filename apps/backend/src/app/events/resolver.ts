@@ -384,19 +384,19 @@ export class EventsResolver {
       }
     }
 
+    if ((eventGroupId && isInGroup === false) || (majorEventId && isInMajorEvent === false)) {
+      return [];
+    }
+
     if (eventGroupId) {
       where.eventGroupId = eventGroupId;
+    } else if (typeof isInGroup === 'boolean') {
+      where.eventGroupId = isInGroup ? { not: null } : null;
     }
 
     if (majorEventId) {
       where.majorEventId = majorEventId;
-    }
-
-    if (typeof isInGroup === 'boolean') {
-      where.eventGroupId = isInGroup ? { not: null } : null;
-    }
-
-    if (typeof isInMajorEvent === 'boolean') {
+    } else if (typeof isInMajorEvent === 'boolean') {
       where.majorEventId = isInMajorEvent ? { not: null } : null;
     }
 

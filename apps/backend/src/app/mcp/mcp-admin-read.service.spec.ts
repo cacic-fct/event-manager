@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { McpAdminAccessService } from './mcp-admin-access.service';
 import { McpAdminConfig, MCP_ADMIN_READ_SCOPE } from './mcp-admin.config';
 import { McpAdminReadService } from './mcp-admin-read.service';
+import { mcpListEventsSchema } from './mcp-admin.schemas';
 
 const { jest } = import.meta;
 
@@ -38,7 +39,7 @@ function context() {
     isVirtual: false,
   };
   const delegation = {
-    id: 'delegation-1',
+    id: '4cb5a40a-f259-4d08-8445-691b73476aa0',
     eventIds: ['event-1', 'event-2'],
     capabilities: ['EVENT_READ'],
     expiresAt: new Date(Date.now() + 60_000),
@@ -133,7 +134,10 @@ describe('McpAdminReadService privacy projections', () => {
     }));
     prisma.event.findMany.mockResolvedValue(events);
 
-    const result = await service.listEvents(user, delegation.id, 20);
+    const result = await service.listEvents(
+      user,
+      mcpListEventsSchema.parse({ delegationId: delegation.id, offset: 20 }),
+    );
 
     expect(access.assertToolAccess).toHaveBeenCalledWith(user, delegation.id, 'EVENT_READ');
     expect(prisma.event.findMany).toHaveBeenCalledWith({
@@ -150,8 +154,26 @@ describe('McpAdminReadService privacy projections', () => {
 
   it('reports the final page without inventing a further cursor', async () => {
     const { service, user, delegation } = context();
-    const result = await service.listEvents(user, delegation.id, 0);
+    const result = await service.listEvents(user, mcpListEventsSchema.parse({ delegationId: delegation.id }));
     expect(result.nextOffset).toBeNull();
+  });
+
+  it.each([
+    ['startDateDesc', { startDate: 'desc' }],
+    ['createdAtDesc', { createdAt: 'desc' }],
+  ])('sorts visible events before taking a three-event page with %s', async (sort, order) => {
+    const { service, user, prisma, delegation, event } = context();
+    const events = Array.from({ length: 4 }, (_, index) => ({ ...event, id: `event-${index + 1}` }));
+    prisma.event.findMany.mockResolvedValue(events);
+
+    const input = mcpListEventsSchema.parse({ delegationId: delegation.id, limit: 3, sort });
+    const result = await service.listEvents(user, input);
+
+    expect(prisma.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: [order, { id: 'asc' }], skip: 0, take: 4 }),
+    );
+    expect(result.events.map(({ id }) => id)).toEqual(['event-1', 'event-2', 'event-3']);
+    expect(result.nextOffset).toBe(3);
   });
 
   it('requires permission for the actual detail target and selects an explicit content allowlist', async () => {

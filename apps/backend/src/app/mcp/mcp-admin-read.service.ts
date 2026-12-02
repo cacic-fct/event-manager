@@ -1,10 +1,12 @@
 import { Permission } from '@cacic-fct/shared-permissions';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { type Prisma } from '@prisma/client';
+import type { z } from 'zod';
 import { type AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { PrismaService } from '../prisma/prisma.service';
 import { McpAdminAccessService } from './mcp-admin-access.service';
 import { McpAdminConfig, MCP_ADMIN_READ_SCOPE } from './mcp-admin.config';
+import type { mcpListEventsSchema } from './mcp-admin.schemas';
 import { mcpUserId } from './shared/principal';
 
 export const MCP_EVENT_SELECT = {
@@ -26,6 +28,12 @@ export const MCP_EVENT_SELECT = {
   locationName: true,
   isVirtual: true,
 } satisfies Prisma.EventSelect;
+
+const eventSortOrders = {
+  startDateAsc: { startDate: 'asc' },
+  startDateDesc: { startDate: 'desc' },
+  createdAtDesc: { createdAt: 'desc' },
+} satisfies Record<z.output<typeof mcpListEventsSchema>['sort'], Prisma.EventOrderByWithRelationInput>;
 
 @Injectable()
 export class McpAdminReadService {
@@ -71,18 +79,21 @@ export class McpAdminReadService {
     };
   }
 
-  async listEvents(user: AuthenticatedUser, delegationId: string, offset: number) {
+  async listEvents(
+    user: AuthenticatedUser,
+    { delegationId, offset, limit, sort }: z.output<typeof mcpListEventsSchema>,
+  ) {
     const delegation = await this.access.assertToolAccess(user, delegationId, 'EVENT_READ');
     const events = await this.prisma.event.findMany({
       where: { AND: [{ id: { in: delegation.eventIds } }, await this.access.eventWhere(user, Permission.Event.Read)] },
       select: { id: true, name: true, startDate: true, endDate: true, publicationState: true, updatedAt: true },
-      orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
+      orderBy: [eventSortOrders[sort], { id: 'asc' }],
       skip: offset,
-      take: 11,
+      take: limit + 1,
     });
     return {
-      events: events.slice(0, 10).map((event) => ({ ...event, applicationUrl: this.eventUrl(event.id) })),
-      nextOffset: events.length > 10 ? offset + 10 : null,
+      events: events.slice(0, limit).map((event) => ({ ...event, applicationUrl: this.eventUrl(event.id) })),
+      nextOffset: events.length > limit ? offset + limit : null,
     };
   }
 

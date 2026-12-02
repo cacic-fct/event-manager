@@ -62,6 +62,13 @@ export const mcpEventToolSchema = z.strictObject({
   eventId: mcpIdSchema,
 });
 
+export const mcpListEventsSchema = z.strictObject({
+  delegationId: mcpIdSchema,
+  offset: z.number().int().min(0).max(20).default(0),
+  limit: z.number().int().min(1).max(10).default(10),
+  sort: z.enum(['startDateAsc', 'startDateDesc', 'createdAtDesc']).default('startDateAsc'),
+});
+
 export const mcpDescriptionProposalSchema = mcpEventToolSchema.extend({
   expectedUpdatedAt: z.iso.datetime({ offset: true }),
   description: z.string().trim().min(1).max(20000),

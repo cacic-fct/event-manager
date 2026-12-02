@@ -215,12 +215,16 @@
                 <mat-form-field appearance="outline">
                   <mat-label>Abrangência</mat-label>
                   <mat-select formControlName="scopeMode">
-                    <mat-option value="RESOURCE">Um recurso específico</mat-option>
+                    <mat-option value="RESOURCE">Evento, grupo ou grande evento</mat-option>
                     <mat-option value="ALL_AUTHORIZED">Todos os recursos já permitidos</mat-option>
                   </mat-select>
                 </mat-form-field>
               </div>
               @if (form.controls.scopeMode.value === 'RESOURCE') {
+                <p class="supporting">
+                  O escopo de um grupo ou grande evento inclui os recursos vinculados. O aplicativo só pode executar as
+                  operações escolhidas nos recursos que você tem permissão para acessar.
+                </p>
                 <app-event-context-picker
                   [context]="selectedContext()"
                   [searchOnly]="false"
