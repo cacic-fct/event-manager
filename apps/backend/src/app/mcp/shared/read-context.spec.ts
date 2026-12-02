@@ -7,7 +7,7 @@ import { runMcpReadContext, trustedMcpPrincipal, userMcpReadExecution } from './
 const { jest } = import.meta;
 
 describe('shared MCP user read boundary', () => {
-  const user = { sub: 'reader', claims: { is_onboarded: true } } as AuthenticatedUser;
+  const user = { sub: 'reader', claims: { is_onboarded: true } } as unknown as AuthenticatedUser;
 
   it('propagates read-only transaction flags without creating administrative authority', async () => {
     const request = {};
@@ -56,5 +56,60 @@ describe('shared MCP user read boundary', () => {
     expect(sync.getInferredProfile).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.people.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'missing', people: [] },
+    { name: 'ambiguous', people: [{ id: 'one' }, { id: 'two' }] },
+  ])('rejects a $name linked person without implicit account repair', async ({ people }) => {
+    const prisma = {
+      user: { findUnique: jest.fn(async () => ({ id: 'reader' })), create: jest.fn(), update: jest.fn() },
+      people: { findMany: jest.fn(async () => people), create: jest.fn(), update: jest.fn() },
+      $transaction: jest.fn(),
+    };
+    const sync = { syncAuthenticatedUser: jest.fn(), getInferredProfile: jest.fn() };
+    const merge = { resolveFinalUserId: jest.fn(async (id: string) => id) };
+    const context = new CurrentUserContextService(prisma as never, {} as never, merge as never, sync as never);
+    await expect(
+      userMcpReadExecution.run({ request: {}, user, operation: 'me', phase: 'read' }, () =>
+        context.requireCurrentPerson({ req: { user } } as never),
+      ),
+    ).rejects.toThrow('MCP requires one existing linked person.');
+    expect(prisma.people.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'reader', deletedAt: null, mergedIntoId: null },
+        take: 2,
+      }),
+    );
+    expect(prisma.user.create).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.people.create).not.toHaveBeenCalled();
+    expect(prisma.people.update).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(sync.syncAuthenticatedUser).not.toHaveBeenCalled();
+    expect(sync.getInferredProfile).not.toHaveBeenCalled();
+    expect(userMcpReadExecution.getStore()).toBeUndefined();
+  });
+
+  it('resolves only the surviving account person after an account merge without mutating the token principal', async () => {
+    const prisma = {
+      user: { findUnique: jest.fn(async () => ({ id: 'survivor' })) },
+      people: { findMany: jest.fn(async () => [{ id: 'surviving-person' }]) },
+    };
+    const merge = { resolveFinalUserId: jest.fn(async () => 'survivor') };
+    const context = new CurrentUserContextService(prisma as never, {} as never, merge as never, {} as never);
+    await expect(
+      userMcpReadExecution.run({ request: {}, user, operation: 'me', phase: 'read' }, () =>
+        context.resolveCurrentUserContext(user),
+      ),
+    ).resolves.toEqual({ user: { id: 'survivor' }, person: { id: 'surviving-person' } });
+    expect(merge.resolveFinalUserId).toHaveBeenCalledWith('reader');
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'survivor' } }));
+    expect(prisma.people.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'survivor', deletedAt: null, mergedIntoId: null },
+      }),
+    );
+    expect(user.sub).toBe('reader');
   });
 });

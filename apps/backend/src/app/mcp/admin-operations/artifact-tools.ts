@@ -3,6 +3,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { MCP_ADMIN_PROPOSE_SCOPE, MCP_ADMIN_READ_SCOPE } from '../mcp-admin.config';
+import { adminFileStagingScope, MCP_ADMIN_FILE_STAGING_TOOLS } from '../mcp-admin-tools';
 import { mcpUserId } from '../shared/principal';
 import { MCP_PROPOSAL_ANNOTATIONS, MCP_READ_ANNOTATIONS, type ExecuteMcpTool } from '../shared/transport';
 import { McpAdminFileArtifactService, MCP_FILE_CHUNK_BYTES } from './artifact-files';
@@ -48,17 +49,18 @@ export class McpAdminArtifactTools {
     ];
     if (!fileOperations.some((operation) => allowed.has(operation))) return;
     const identity = { userId: mcpUserId(user), clientId: String(user.claims['azp']) };
+    const hasReadScope = user.oidcScopeSet.has(MCP_ADMIN_READ_SCOPE);
     const write = (operation: string) => {
-      if (operation === 'previewDataTransfer' && user.oidcScopeSet.has(MCP_ADMIN_READ_SCOPE)) return;
-      if (!user.oidcScopeSet.has(MCP_ADMIN_PROPOSE_SCOPE))
+      if (!user.oidcScopeSet.has(adminFileStagingScope(operation, hasReadScope)))
         throw new ForbiddenException('Escopo de propostas necessário.');
     };
     if (
       (uploads.some((operation) => allowed.has(operation)) && user.oidcScopeSet.has(MCP_ADMIN_PROPOSE_SCOPE)) ||
-      (allowed.has('previewDataTransfer') && user.oidcScopeSet.has(MCP_ADMIN_READ_SCOPE))
+      (allowed.has('previewDataTransfer') && hasReadScope)
     ) {
+      const [beginFile, appendFile, finalizeFile] = MCP_ADMIN_FILE_STAGING_TOOLS;
       server.registerTool(
-        'begin_admin_file',
+        beginFile,
         {
           title: 'Preparar arquivo administrativo',
           description:
@@ -73,7 +75,7 @@ export class McpAdminArtifactTools {
           }),
       );
       server.registerTool(
-        'append_admin_file',
+        appendFile,
         {
           title: 'Enviar trecho do arquivo',
           description:
@@ -93,7 +95,7 @@ export class McpAdminArtifactTools {
           }),
       );
       server.registerTool(
-        'finalize_admin_file',
+        finalizeFile,
         {
           title: 'Conferir arquivo enviado',
           description: 'Verify size and SHA-256 before an immutable file reference can be proposed for human approval.',

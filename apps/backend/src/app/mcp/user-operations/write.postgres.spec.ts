@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { AuditLogEntityType, AuditLogOperation, type Prisma } from '@prisma/client';
 import { Client } from 'pg';
 import { readFile } from 'node:fs/promises';
@@ -17,7 +17,9 @@ import { UserMcpWriteService } from './write-service';
 
 const DATABASE = 'fct_personal_mcp_test';
 const USER = 'synthetic-personal-mcp-user';
+const OTHER_USER = 'synthetic-personal-mcp-user-two';
 const CLIENT = 'synthetic-personal-assistant';
+const OTHER_CLIENT = 'synthetic-personal-assistant-two';
 const user: AuthenticatedUser = {
   sub: USER,
   token: '',
@@ -32,6 +34,8 @@ const user: AuthenticatedUser = {
   oidcScopes: ['mcp:user:read', 'mcp:user:write'],
   oidcScopeSet: new Set(['mcp:user:read', 'mcp:user:write']),
 };
+const otherUser: AuthenticatedUser = { ...user, sub: OTHER_USER };
+const otherClient: AuthenticatedUser = { ...user, claims: { ...user.claims, azp: OTHER_CLIENT } };
 
 function deferred() {
   let resolveGate: () => void = () => undefined;
@@ -58,16 +62,17 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
   const config = { resourceUrl: 'https://example.test/api/mcp/user' } as McpUserConfig;
 
   const snapshot = () => prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { description: true } });
-  const grant = (mode: 'REVIEW' | 'AUTHORIZED' | 'DISABLED' = 'REVIEW') =>
-    service.settings(user).then((settings) =>
-      service.updateSettings(user, {
+  const grant = (mode: 'REVIEW' | 'AUTHORIZED' | 'DISABLED' = 'REVIEW', actor: AuthenticatedUser = user) =>
+    service.settings(actor).then((settings) =>
+      service.updateSettings(actor, {
         mode,
         operationModes: {},
         expectedVersion: settings.version,
         responsibilityAcknowledged: true,
       }),
     );
-  const stage = (key = randomUUID()) => service.submit(user, 'update', { description: 'Assistant proposal' }, key);
+  const stage = (key = randomUUID(), actor: AuthenticatedUser = user) =>
+    service.submit(actor, 'update', { description: 'Assistant proposal' }, key);
   const preview = async (id: string) => {
     const row = await prisma.mcpUserCommand.findUniqueOrThrow({ where: { id } });
     return service.review(user, id, row.fingerprint);
@@ -110,6 +115,8 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
     }
     await sql.query('INSERT INTO users (id, name) VALUES ($1, $2)', [USER, 'Synthetic Personal MCP User']);
     await sql.query('INSERT INTO people (id, "userId") VALUES ($1, $2)', [randomUUID(), USER]);
+    await sql.query('INSERT INTO users (id, name) VALUES ($1, $2)', [OTHER_USER, 'Synthetic Personal MCP User Two']);
+    await sql.query('INSERT INTO people (id, "userId") VALUES ($1, $2)', [randomUUID(), OTHER_USER]);
     prisma = new PrismaService();
     await prisma.$connect();
     audit = new AuditLogService(
@@ -217,7 +224,7 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
     executions = 0;
     gate = undefined;
     started = undefined;
-    await prisma.mcpUserSettings.deleteMany({ where: { userId: USER } });
+    await prisma.mcpUserSettings.deleteMany({ where: { userId: { in: [USER, OTHER_USER] } } });
     eventId = randomUUID();
     await sql.query('INSERT INTO events (id, description) VALUES ($1, $2)', [eventId, 'Original value']);
   });
@@ -261,6 +268,51 @@ describe('personal MCP commands on disposable PostgreSQL', () => {
     expect((await snapshot()).description).toBe('Assistant proposal');
     expect(executions).toBe(1);
     expect(await prisma.auditLogEntry.count({ where: { entityId: eventId } })).toBe(1);
+  });
+
+  it('isolates consent, proposal access, and idempotency by owner and OAuth client', async () => {
+    await grant();
+    const key = randomUUID();
+    const first = await stage(key);
+
+    expect(await service.settings(otherUser)).toMatchObject({ mode: 'DISABLED', version: 0 });
+    await expect(service.status(otherUser, first.proposalId)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.review(otherUser, first.proposalId, '0'.repeat(64))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(stage(key, otherUser)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.status(otherClient, first.proposalId)).rejects.toBeInstanceOf(ForbiddenException);
+
+    await grant('REVIEW', otherUser);
+    const secondOwner = await stage(key, otherUser);
+    const secondClient = await stage(key, otherClient);
+    expect(new Set([first.proposalId, secondOwner.proposalId, secondClient.proposalId]).size).toBe(3);
+    await expect(stage(key)).resolves.toMatchObject({ proposalId: first.proposalId, state: 'PENDING' });
+    await expect(stage(key, otherUser)).resolves.toMatchObject({
+      proposalId: secondOwner.proposalId,
+      state: 'PENDING',
+    });
+    await expect(stage(key, otherClient)).resolves.toMatchObject({
+      proposalId: secondClient.proposalId,
+      state: 'PENDING',
+    });
+
+    const persisted = await Promise.all(
+      [first.proposalId, secondOwner.proposalId, secondClient.proposalId].map((id) =>
+        prisma.mcpUserCommand.findUniqueOrThrow({ where: { id } }),
+      ),
+    );
+    const idempotencyScopes = persisted.map(({ userId, resource, clientId, idempotencyKey }) => [
+      userId,
+      resource,
+      clientId,
+      idempotencyKey,
+    ]);
+    expect(idempotencyScopes).toEqual([
+      [USER, config.resourceUrl, CLIENT, key],
+      [OTHER_USER, config.resourceUrl, CLIENT, key],
+      [USER, config.resourceUrl, OTHER_CLIENT, key],
+    ]);
   });
 
   it('serializes genuinely overlapping approvals and refuses consent changes during a running write', async () => {

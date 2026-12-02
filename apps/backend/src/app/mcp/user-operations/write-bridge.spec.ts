@@ -1,7 +1,7 @@
 import { UserMcpWriteBridge } from './write-bridge';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 const { jest } = import.meta;
-const user = { sub: 'owner', claims: { azp: 'assistant' } } as AuthenticatedUser;
+const user = { sub: 'owner', claims: { azp: 'assistant' } } as unknown as AuthenticatedUser;
 
 it('compares privacy preferences independently of freshly generated fallback timestamps', async () => {
   const settings = { analytics_tracking: false };
@@ -70,6 +70,98 @@ it('rejects another athlete profile before reading or displaying its state', asy
     }),
   );
 });
+
+it('reads an athlete profile only through its current owner-bound selection', async () => {
+  const profile = {
+    id: 'owned-profile',
+    updatedAt: new Date(),
+    gameNickname: 'player',
+    gameAccountName: 'account',
+    gameAccountUrl: 'https://example.test/player',
+  };
+  const prisma = { sportsRegistrationMember: { findFirst: jest.fn(async () => profile) } };
+  const bridge = new UserMcpWriteBridge(
+    {} as never,
+    { resourceUrl: 'https://example.test/api/mcp/user' } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    prisma as never,
+    {} as never,
+    {} as never,
+  );
+
+  await expect(
+    bridge.snapshot(
+      'updateCurrentUserSportsAthleteProfile',
+      { input: { registrationMemberId: 'owned-profile', tournamentId: 'tournament' } },
+      user,
+    ),
+  ).resolves.toEqual(profile);
+  expect(prisma.sportsRegistrationMember.findFirst).toHaveBeenCalledWith({
+    where: {
+      id: 'owned-profile',
+      deletedAt: null,
+      teamMember: { person: { userId: 'owner', deletedAt: null } },
+    },
+    select: { id: true, updatedAt: true, gameNickname: true, gameAccountName: true, gameAccountUrl: true },
+  });
+});
+
+it('binds a sports forfeit review snapshot to its match and forfeiting registration', async () => {
+  const lineup = { matchId: 'match', registrationId: 'forfeiting-team', revision: 4 };
+  const reads = { execute: jest.fn(async () => lineup) };
+  const bridge = new UserMcpWriteBridge(
+    {} as never,
+    {} as never,
+    reads as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+  const input = {
+    input: {
+      actions: [
+        {
+          matchId: 'match',
+          payloadJson: JSON.stringify({ loserRegistrationId: 'forfeiting-team' }),
+        },
+      ],
+    },
+  };
+
+  await expect(bridge.snapshot('forfeitSportsMatch', input, user)).resolves.toBe(lineup);
+  expect(reads.execute).toHaveBeenCalledWith(
+    'currentUserSportsLineup',
+    { matchId: 'match', registrationId: 'forfeiting-team' },
+    {},
+    user,
+  );
+});
+
+it.each(['not-json', JSON.stringify({}), JSON.stringify({ loserRegistrationId: 42 })])(
+  'rejects a sports forfeit without a valid losing registration (%s)',
+  async (payloadJson) => {
+    const reads = { execute: jest.fn() };
+    const bridge = new UserMcpWriteBridge(
+      {} as never,
+      {} as never,
+      reads as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    await expect(
+      bridge.snapshot('forfeitSportsMatch', { input: { actions: [{ matchId: 'match', payloadJson }] } }, user),
+    ).rejects.toThrow();
+    expect(reads.execute).not.toHaveBeenCalled();
+  },
+);
 
 it('excludes fresh sports delivery keys while retaining match and attendance state', async () => {
   let key = 0;

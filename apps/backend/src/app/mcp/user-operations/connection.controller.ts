@@ -61,7 +61,9 @@ export class McpUserConnectionController {
 
   @Post('connection')
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Cria uma chave de leitura para a sessão atual e a mostra uma única vez.' })
+  @ApiOperation({
+    summary: 'Cria uma chave MCP para a sessão atual e a mostra uma única vez. Escritas exigem consentimento.',
+  })
   async create(@Req() request: AuthenticatedRequest) {
     const { sessionId, user } = this.browserSession(request, true);
     await this.limits.assertAllowed({ policy: CREATE_KEY_POLICY, request });
@@ -72,7 +74,7 @@ export class McpUserConnectionController {
   @Delete('connection')
   @Header('Cache-Control', 'no-store')
   @HttpCode(204)
-  @ApiOperation({ summary: 'Revoga a chave de leitura vinculada à sessão atual.' })
+  @ApiOperation({ summary: 'Revoga a chave MCP vinculada à sessão atual.' })
   revoke(@Req() request: AuthenticatedRequest) {
     return this.keys.revoke(this.browserSession(request, true).sessionId);
   }

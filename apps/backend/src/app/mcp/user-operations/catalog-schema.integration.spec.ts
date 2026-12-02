@@ -1,4 +1,5 @@
-import { isNonNullType } from 'graphql';
+import { BadRequestException } from '@nestjs/common';
+import { coerceInputValue, isNonNullType, type GraphQLField, type GraphQLSchema } from 'graphql';
 import { USER_MCP_REST_WRITES } from './write-rest-catalog';
 import { SportsParticipantMutationsResolver } from '../../sports/sports-participant-mutations.resolver';
 import { USER_MCP_WRITE_OPERATIONS } from './write-catalog';
@@ -9,9 +10,17 @@ import { McpUserToolServer } from './transport.controller';
 import { UserMcpGraphqlBridge } from './graphql-bridge';
 import { McpUserConfig } from './config';
 import { GraphQLSchemaBuilderModule, GraphQLSchemaFactory } from '@nestjs/graphql';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
+import type { AuthenticatedRequest } from '../../auth/authenticated-request';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { ANONYMOUS_AUDIENCE } from '../../audiences/audience-context';
+import { adminMcpExecution } from '../admin-operations/execution-context';
 import { prepareMcpGraphqlOperation } from '../shared/graphql-operation';
+import { trustedMcpPrincipal, userMcpReadExecution } from '../shared/read-context';
+import { userMcpWriteExecution } from '../shared/write-context';
+import { graphqlTestInput } from '../testing/graphql-input';
 import { USER_MCP_OPERATIONS } from './catalog';
+import { USER_MCP_REST_OPERATIONS } from './rest-catalog';
 import { AuthResolver } from '../../auth/auth.resolver';
 import { CalendarResolver } from '../../calendar/calendar.resolver';
 import { CertificatesResolver } from '../../certificate/certificates.resolver';
@@ -50,106 +59,240 @@ import { WeatherResolver } from '../../weather/weather.resolver';
 
 const { jest } = import.meta;
 
+const actor: AuthenticatedUser = {
+  sub: 'personal-catalog-actor',
+  token: 'original-bearer',
+  claims: { azp: 'personal-catalog-client' },
+  realm_access: { roles: [] },
+  roles: ['access'],
+  roleSet: new Set(['access']),
+  permissions: [],
+  permissionSet: new Set(),
+  scopes: [],
+  scopeSet: new Set(),
+  oidcScopes: ['mcp:user:read', 'mcp:user:write'],
+  oidcScopeSet: new Set(['mcp:user:read', 'mcp:user:write']),
+};
+
+function transportInputs(field: GraphQLField<unknown, unknown>) {
+  return Object.fromEntries(field.args.map(({ name, type }) => [name, graphqlTestInput(type)]));
+}
+
+function coercedInputs(field: GraphQLField<unknown, unknown>, values: Record<string, unknown>) {
+  return Object.fromEntries(field.args.map(({ name, type }) => [name, coerceInputValue(values[name], type)]));
+}
+
 describe('user MCP catalog against the actual Nest schema', () => {
-  it('validates every operation and projection without silent omissions', async () => {
-    const module = await Test.createTestingModule({ imports: [GraphQLSchemaBuilderModule] }).compile();
-    try {
-      const schema = await module
-        .get(GraphQLSchemaFactory)
-        .create([
-          AuthResolver,
-          CalendarResolver,
-          CertificatesResolver,
-          PublicCertificateVerificationResolver,
-          CurrentUserCertificateParticipationResolver,
-          CurrentUserCertificateSelectionResolver,
-          CurrentUserCertificatesResolver,
-          CurrentUserDefaultRedirectResolver,
-          CurrentUserAttendanceCollectionResolver,
-          CurrentUserEventAttendanceResolver,
-          CurrentUserEventSubscriptionsResolver,
-          CurrentUserMajorEventSubscriptionsResolver,
-          CurrentUserMyDayResolver,
-          CurrentUserParticipationEventsResolver,
-          CurrentUserProfileResolver,
-          CurrentUserSubscriptionFeedResolver,
-          EventFormsResolver,
-          EventPreparationResolver,
-          EventSubscriberInformationResolver,
-          EventInterestsResolver,
-          MajorEventReceiptsResolver,
-          LecturerProfilesResolver,
-          PrizeDrawResolver,
-          EventSitemapResolver,
-          PublicEventsResolver,
-          PublicMajorEventsResolver,
-          PublicPlatformStatsResolver,
-          ServerVersionResolver,
-          SportsPlayerApplicationCurrentUserReadResolver,
-          SportsPublicReadResolver,
-          SportsCurrentUserReadResolver,
-          SportsAutoroutingResolver,
-          SportsParticipantMutationsResolver,
-          TicketPurchasesResolver,
-          TicketsResolver,
-          WeatherResolver,
-        ]);
-      const errors: string[] = [];
-      for (const operation of [...USER_MCP_OPERATIONS, ...USER_MCP_WRITE_OPERATIONS]) {
-        try {
-          prepareMcpGraphqlOperation(schema, operation);
-        } catch (error) {
-          errors.push(operation.field + ': ' + String(error));
-        }
-      }
-      for (const operation of [...USER_MCP_WRITE_OPERATIONS, ...USER_MCP_REST_WRITES]) {
-        if (operation.current.field === 'currentUserPrivacySettings') continue;
-        const query = schema.getQueryType()?.getFields()[operation.current.field];
-        expect(query).toBeDefined();
-        const mappings = operation.current.arguments;
-        for (const argument of query?.args ?? []) {
-          if (isNonNullType(argument.type) && argument.defaultValue === undefined) {
-            expect({
-              operation: operation.field,
-              argument: argument.name,
-              mapped: Object.hasOwn(mappings, argument.name),
-            }).toEqual({ operation: operation.field, argument: argument.name, mapped: true });
-          }
-        }
-      }
-      expect(errors).toEqual([]);
-      const config = { resourceUrl: 'https://example.test/api/mcp/user' } as McpUserConfig;
-      const bridge = new UserMcpGraphqlBridge({ schema } as GraphQLSchemaHost, config);
-      const writeBridge = new UserMcpWriteBridge(
-        { schema } as GraphQLSchemaHost,
-        config,
-        bridge,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-      );
-      const tools = new McpUserToolServer(
-        bridge,
-        {} as never,
-        {} as never,
-        config,
-        {} as never,
-        writeBridge,
-        {} as never,
-        {} as never,
-      );
-      const registration = jest.spyOn(McpServer.prototype, 'registerTool');
+  let module: TestingModule;
+  let schema: GraphQLSchema;
+  let bridge: UserMcpGraphqlBridge;
+  let writeBridge: UserMcpWriteBridge;
+  const config = { resourceUrl: 'https://example.test/api/mcp/user' } as McpUserConfig;
+
+  beforeAll(async () => {
+    module = await Test.createTestingModule({ imports: [GraphQLSchemaBuilderModule] }).compile();
+    schema = await module
+      .get(GraphQLSchemaFactory)
+      .create([
+        AuthResolver,
+        CalendarResolver,
+        CertificatesResolver,
+        PublicCertificateVerificationResolver,
+        CurrentUserCertificateParticipationResolver,
+        CurrentUserCertificateSelectionResolver,
+        CurrentUserCertificatesResolver,
+        CurrentUserDefaultRedirectResolver,
+        CurrentUserAttendanceCollectionResolver,
+        CurrentUserEventAttendanceResolver,
+        CurrentUserEventSubscriptionsResolver,
+        CurrentUserMajorEventSubscriptionsResolver,
+        CurrentUserMyDayResolver,
+        CurrentUserParticipationEventsResolver,
+        CurrentUserProfileResolver,
+        CurrentUserSubscriptionFeedResolver,
+        EventFormsResolver,
+        EventPreparationResolver,
+        EventSubscriberInformationResolver,
+        EventInterestsResolver,
+        MajorEventReceiptsResolver,
+        LecturerProfilesResolver,
+        PrizeDrawResolver,
+        EventSitemapResolver,
+        PublicEventsResolver,
+        PublicMajorEventsResolver,
+        PublicPlatformStatsResolver,
+        ServerVersionResolver,
+        SportsPlayerApplicationCurrentUserReadResolver,
+        SportsPublicReadResolver,
+        SportsCurrentUserReadResolver,
+        SportsAutoroutingResolver,
+        SportsParticipantMutationsResolver,
+        TicketPurchasesResolver,
+        TicketsResolver,
+        WeatherResolver,
+      ]);
+    const host = { schema } as GraphQLSchemaHost;
+    const calendarSettings = { findUnique: async () => null };
+    const prisma = {
+      userCalendarFeedSettings: calendarSettings,
+      $transaction: async (work: (tx: object) => Promise<unknown>) =>
+        work({ userCalendarFeedSettings: calendarSettings }),
+    };
+    const audiences = { principalForMcpUser: async () => ANONYMOUS_AUDIENCE };
+    bridge = new UserMcpGraphqlBridge(host, config);
+    writeBridge = new UserMcpWriteBridge(
+      host,
+      config,
+      bridge,
+      {} as never,
+      {} as never,
+      prisma as never,
+      audiences as never,
+      {} as never,
+    );
+  });
+
+  afterAll(async () => module?.close());
+
+  it('validates and registers every operation and projection without silent omissions', async () => {
+    const errors: string[] = [];
+    for (const operation of [...USER_MCP_OPERATIONS, ...USER_MCP_WRITE_OPERATIONS]) {
       try {
-        const server = await tools.create({ ip: '127.0.0.1' } as never, async () => ({ content: [] }));
-        expect(server).toBeDefined();
-        expect(registration).toHaveBeenCalledTimes(101 + writeBridge.catalog().length + 3);
-      } finally {
-        registration.mockRestore();
+        prepareMcpGraphqlOperation(schema, operation);
+      } catch (error) {
+        errors.push(operation.field + ': ' + String(error));
       }
+    }
+    for (const operation of [...USER_MCP_WRITE_OPERATIONS, ...USER_MCP_REST_WRITES]) {
+      if (operation.current.field === 'currentUserPrivacySettings') continue;
+      const query = schema.getQueryType()?.getFields()[operation.current.field];
+      expect(query).toBeDefined();
+      const mappings = operation.current.arguments;
+      for (const argument of query?.args ?? []) {
+        if (isNonNullType(argument.type) && argument.defaultValue === undefined) {
+          expect({
+            operation: operation.field,
+            argument: argument.name,
+            mapped: Object.hasOwn(mappings, argument.name),
+          }).toEqual({ operation: operation.field, argument: argument.name, mapped: true });
+        }
+      }
+    }
+    expect(errors).toEqual([]);
+    const tools = new McpUserToolServer(
+      bridge,
+      {} as never,
+      {} as never,
+      config,
+      {} as never,
+      writeBridge,
+      {} as never,
+      {} as never,
+    );
+    const registration = jest.spyOn(McpServer.prototype, 'registerTool');
+    try {
+      const server = await tools.create({ ip: '127.0.0.1' } as never, async () => ({ content: [] }));
+      expect(server).toBeDefined();
+      const expectedTools = [
+        ...USER_MCP_OPERATIONS.map(({ field }) => field),
+        ...USER_MCP_REST_OPERATIONS.map(({ field }) => field),
+        ...USER_MCP_WRITE_OPERATIONS.map(({ field }) => field),
+        ...USER_MCP_REST_WRITES.map(({ field }) => field),
+        'read_user_result',
+        'user_write_status',
+        'begin_user_write_file',
+        'append_user_write_file',
+      ];
+      expect(registration.mock.calls.map(([name]) => name).sort()).toEqual(expectedTools.sort());
     } finally {
-      await module.close();
+      registration.mockRestore();
+    }
+  });
+
+  it.each(USER_MCP_OPERATIONS)('dispatches $field with its fixed arguments and $access identity', async (operation) => {
+    const root = operation.kind === 'query' ? schema.getQueryType() : schema.getMutationType();
+    const field = root?.getFields()[operation.field];
+    if (!field) throw new Error(`Missing schema field ${operation.field}`);
+    const values = transportInputs(field);
+    const original = field.resolve;
+    const resolve = jest.fn((_source, args, context: { req: AuthenticatedRequest; request: AuthenticatedRequest }) => {
+      expect(args).toEqual(coercedInputs(field, values));
+      expect(context.req).toBe(context.request);
+      expect(userMcpReadExecution.getStore()).toMatchObject({
+        phase: 'read',
+        operation: operation.field,
+        request: context.req,
+      });
+      expect(adminMcpExecution.getStore()).toBeUndefined();
+      expect(userMcpWriteExecution.getStore()).toBeUndefined();
+      if (operation.access === 'PUBLIC') {
+        expect(context.req.user).toBeUndefined();
+        expect(context.req.headers['x-event-audience']).toBe('public');
+      } else {
+        expect(context.req.user).toMatchObject({ sub: actor.sub, token: '' });
+        expect(trustedMcpPrincipal(context.req)).toBe(context.req.user);
+        expect(trustedMcpPrincipal({ ...context.req })).toBeUndefined();
+      }
+      throw new BadRequestException(`Dispatched ${operation.field}`);
+    });
+    field.resolve = resolve;
+    try {
+      const source = { ip: '127.0.0.1' };
+      if (operation.access === 'USER') {
+        await expect(bridge.execute(operation.field, values, source)).rejects.toMatchObject({ status: 401 });
+      }
+      await expect(
+        bridge.execute(operation.field, { ...values, userIdFromClient: 'other' }, source, actor),
+      ).rejects.toThrow();
+      expect(resolve).not.toHaveBeenCalled();
+      await expect(bridge.execute(operation.field, values, source, actor)).rejects.toThrow(
+        `Dispatched ${operation.field}`,
+      );
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(userMcpReadExecution.getStore()).toBeUndefined();
+    } finally {
+      field.resolve = original;
+    }
+  });
+
+  it.each(USER_MCP_WRITE_OPERATIONS)('dispatches $field only in the personal apply context', async (operation) => {
+    const field = schema.getMutationType()?.getFields()[operation.field];
+    if (!field) throw new Error(`Missing schema field ${operation.field}`);
+    const values = transportInputs(field);
+    const original = field.resolve;
+    const resolve = jest.fn((_source, args, context: { req: AuthenticatedRequest; request: AuthenticatedRequest }) => {
+      expect(args).toEqual(coercedInputs(field, values));
+      expect(context.req).toBe(context.request);
+      expect(context.req.user).toMatchObject({ sub: actor.sub, token: '' });
+      expect(trustedMcpPrincipal(context.req)).toBe(context.req.user);
+      expect(trustedMcpPrincipal({ ...context.req })).toBeUndefined();
+      expect(adminMcpExecution.getStore()).toBeUndefined();
+      expect(userMcpReadExecution.getStore()).toBeUndefined();
+      expect(userMcpWriteExecution.getStore()).toMatchObject({
+        phase: 'apply',
+        operation: operation.field,
+        proposalId: 'personal-catalog-proposal',
+        request: context.req,
+      });
+      throw new BadRequestException(`Dispatched ${operation.field}`);
+    });
+    field.resolve = resolve;
+    try {
+      expect(() => writeBridge.arguments(operation.field, { ...values, userIdFromClient: 'other' })).toThrow();
+      expect(resolve).not.toHaveBeenCalled();
+      await expect(
+        writeBridge.execute(operation.field, writeBridge.arguments(operation.field, values), actor, {
+          id: 'personal-catalog-proposal',
+          version: 1,
+          mode: 'REVIEW',
+          beforeTransaction: async () => undefined,
+        }),
+      ).rejects.toThrow(`Dispatched ${operation.field}`);
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(userMcpWriteExecution.getStore()).toBeUndefined();
+      expect(actor.token).toBe('original-bearer');
+    } finally {
+      field.resolve = original;
     }
   });
 });

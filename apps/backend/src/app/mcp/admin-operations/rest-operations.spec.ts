@@ -366,4 +366,291 @@ describe('typed administrative MCP REST operations', () => {
     );
     expect(badges).toEqual(expect.objectContaining({ artifactId: 'artifact-1' }));
   });
+
+  it('keeps transfer schema and history reads bound to the authenticated actor', async () => {
+    const { rest, transfer } = setup();
+    await expect(rest.execute('dataTransferSchema', {}, actor(), execution('dataTransferSchema'))).resolves.toEqual({
+      format: 'cacic-event-data',
+      version: 1,
+    });
+    await expect(rest.execute('dataTransferHistory', {}, actor(), execution('dataTransferHistory'))).resolves.toEqual(
+      [],
+    );
+    expect(transfer.getSchema).toHaveBeenCalledWith(actor());
+    expect(transfer.history).toHaveBeenCalledWith(actor());
+  });
+
+  it('passes inline preview and reviewed apply values to the domain without loading an artifact', async () => {
+    const { rest, transfer, artifacts } = setup();
+    const preview = { document: { resources: [] }, scope: { kind: 'event', id: 'event-1' } };
+    await rest.execute('previewDataTransfer', preview, actor(), execution('previewDataTransfer'));
+    expect(transfer.preview).toHaveBeenCalledWith(preview, actor());
+    const apply = { ...preview, planHash: 'a'.repeat(64), allowPartial: false, allocationToken: 'b'.repeat(64) };
+    await rest.preflight('applyDataTransfer', apply, actor(), execution('applyDataTransfer'));
+    expect(transfer.validateReviewedApply).toHaveBeenCalledWith(apply, actor());
+    expect(transfer.apply).not.toHaveBeenCalled();
+    await expect(rest.execute('applyDataTransfer', apply, actor(), execution('applyDataTransfer'))).resolves.toEqual({
+      applied: true,
+    });
+    expect(transfer.apply).toHaveBeenCalledWith(apply, actor());
+    expect(artifacts.loadUpload).not.toHaveBeenCalled();
+  });
+
+  it('revalidates undo before execution and retains the exact batch and actor', async () => {
+    const { rest, transfer } = setup();
+    const input = { batchId: '019a4daa-1e09-70f8-82ef-7387bf68db0f' };
+    await rest.preflight('undoDataTransfer', input, actor(), execution('undoDataTransfer'));
+    expect(transfer.validateUndo).toHaveBeenCalledWith(input.batchId, actor());
+    expect(transfer.undo).not.toHaveBeenCalled();
+    await expect(rest.execute('undoDataTransfer', input, actor(), execution('undoDataTransfer'))).resolves.toEqual({
+      undone: true,
+    });
+    expect(transfer.undo).toHaveBeenCalledWith(input.batchId, actor());
+  });
+
+  it.each(['previewDataTransfer', 'applyDataTransfer'])(
+    'rejects invalid staged transfer JSON before %s reaches the domain',
+    async (field) => {
+      const { rest, transfer, artifacts } = setup();
+      artifacts.loadUpload.mockResolvedValueOnce(Buffer.from('invalid JSON'));
+      const args = {
+        documentArtifactId: '019a4daa-1e09-70f8-82ef-7387bf68db0f',
+        documentSha256: 'a'.repeat(64),
+        ...(field === 'applyDataTransfer' ? { planHash: 'b'.repeat(64), allowPartial: false } : {}),
+      };
+      await expect(rest.execute(field, args, actor(), execution(field))).rejects.toThrow('JSON válido');
+      expect(transfer.preview).not.toHaveBeenCalled();
+      expect(transfer.apply).not.toHaveBeenCalled();
+    },
+  );
+
+  it('replaces staged transfer references with parsed bytes while retaining reviewed options', async () => {
+    const { rest, transfer } = setup();
+    await rest.execute(
+      'applyDataTransfer',
+      {
+        documentArtifactId: '019a4daa-1e09-70f8-82ef-7387bf68db0f',
+        documentSha256: 'a'.repeat(64),
+        planHash: 'b'.repeat(64),
+        allowPartial: true,
+        scope: { kind: 'group', id: 'group-1' },
+      },
+      actor(),
+      execution('applyDataTransfer'),
+    );
+    expect(transfer.apply).toHaveBeenCalledWith(
+      {
+        document: { format: 'cacic-event-data', version: 1, resources: [] },
+        planHash: 'b'.repeat(64),
+        allowPartial: true,
+        scope: { kind: 'group', id: 'group-1' },
+      },
+      actor(),
+    );
+  });
+
+  it('deletes form images through the owner service and returns only deletion metadata', async () => {
+    const { rest, formImages, artifacts } = setup();
+    await expect(
+      rest.execute(
+        'deleteEventFormImage',
+        { formId: 'form-1', imageId: 'image-1' },
+        actor(),
+        execution('deleteEventFormImage'),
+      ),
+    ).resolves.toEqual({ formId: 'form-1', imageId: 'image-1', deleted: true });
+    expect(formImages.delete).toHaveBeenCalledWith('form-1', 'image-1', actor());
+    expect(artifacts.createExport).not.toHaveBeenCalled();
+  });
+
+  it.each(['downloadEventFormImage', 'downloadEventFormImageById'])(
+    'uses owner-authorized %s and binds its private artifact to the exact image',
+    async (field) => {
+      const { rest, formImages, artifacts } = setup();
+      const args =
+        field === 'downloadEventFormImage' ? { formId: 'form-1', imageId: 'image-1' } : { imageId: 'image-1' };
+      await rest.execute(field, args, actor(), execution(field));
+      if (field === 'downloadEventFormImage') {
+        expect(formImages.download).toHaveBeenCalledWith('form-1', 'image-1', actor());
+        expect(formImages.downloadById).not.toHaveBeenCalled();
+      } else {
+        expect(formImages.downloadById).toHaveBeenCalledWith('image-1', actor());
+        expect(formImages.download).not.toHaveBeenCalled();
+      }
+      expect(artifacts.createExport).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'organizer-1',
+          clientId: 'admin-mcp-client',
+          delegationId: 'delegation-1',
+          operation: field,
+          target: args,
+          bytes: Buffer.from('avif'),
+          contentType: 'image/avif',
+        }),
+      );
+    },
+  );
+
+  it('authorizes major-event badge exports with their own target and preserves native options', async () => {
+    const { rest, authorization, badgeExports, artifacts } = setup();
+    const options = {
+      fields: ['email'],
+      identityDocumentMode: 'complete',
+      errorCorrectionLevel: '23',
+      format: 'png',
+      fileName: 'id',
+    };
+    await rest.execute(
+      'exportMajorEventSubscriptionBadgesZip',
+      { majorEventId: 'major-1', ...options },
+      actor(),
+      execution('exportMajorEventSubscriptionBadgesZip'),
+    );
+    expect(authorization.assertPermissions).toHaveBeenCalledWith(
+      actor(),
+      [Permission.Subscription.Read, Permission.MajorEvent.Read],
+      { majorEventId: 'major-1' },
+    );
+    expect(badgeExports.exportMajorEvent).toHaveBeenCalledWith('major-1', options);
+    expect(badgeExports.exportEvent).not.toHaveBeenCalled();
+    expect(artifacts.createExport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { majorEventId: 'major-1' },
+        contentType: 'application/zip',
+        bytes: Buffer.from('major-zip'),
+      }),
+    );
+  });
+
+  it.each(['exportEventSubscriptionBadgesZip', 'exportMajorEventSubscriptionBadgesZip', 'downloadSportsTeamLogo'])(
+    'does not produce files when current scoped permission denies %s',
+    async (field) => {
+      const { rest, authorization, badgeExports, teamLogos, artifacts } = setup();
+      authorization.assertPermissions.mockRejectedValueOnce(new ForbiddenException());
+      await expect(
+        rest.execute(
+          field,
+          { eventId: 'event-1', majorEventId: 'major-1', sportsTeamId: 'team-1' },
+          actor(),
+          execution(field),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(badgeExports.exportEvent).not.toHaveBeenCalled();
+      expect(badgeExports.exportMajorEvent).not.toHaveBeenCalled();
+      expect(teamLogos.download).not.toHaveBeenCalled();
+      expect(artifacts.createExport).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not create an artifact from a failed stream or expose its private error', async () => {
+    const { rest, forms, artifacts } = setup();
+    const stream = Readable.from(
+      (async function* () {
+        yield 'partial CSV';
+        throw new Error('private storage diagnostic');
+      })(),
+    );
+    forms.streamAdminResultsCsv.mockResolvedValueOnce(stream);
+    await expect(
+      rest.execute('exportEventFormResultsCsv', { formId: 'form-1' }, actor(), execution('exportEventFormResultsCsv')),
+    ).rejects.toThrow('O arquivo não pôde ser disponibilizado.');
+    expect(artifacts.createExport).not.toHaveBeenCalled();
+    expect(stream.destroyed).toBe(true);
+  });
+
+  it('destroys an oversized image stream before it can become a downloadable artifact', async () => {
+    const { rest, teamLogos, artifacts } = setup();
+    const stream = Readable.from([Buffer.alloc(SPORTS_TEAM_LOGO_POLICY.maximumUploadBytes), Buffer.from('x')]);
+    teamLogos.download.mockResolvedValueOnce({ stream, mimeType: 'image/avif', sizeBytes: 1, sha256: 'a'.repeat(64) });
+    await expect(
+      rest.execute(
+        'downloadSportsTeamLogo',
+        { sportsTeamId: 'team-1', sha256: 'a'.repeat(64) },
+        actor(),
+        execution('downloadSportsTeamLogo'),
+      ),
+    ).rejects.toThrow('limite de exportação');
+    expect(artifacts.createExport).not.toHaveBeenCalled();
+    expect(stream.destroyed).toBe(true);
+  });
+
+  it('preserves a committed logo result if realtime invalidation fails', async () => {
+    const { rest, sportsMutationEvents, teamLogos } = setup();
+    sportsMutationEvents.publishForEntity.mockRejectedValueOnce(new Error('realtime unavailable'));
+    await expect(
+      rest.execute(
+        'uploadSportsTeamLogo',
+        {
+          sportsTeamId: 'team-1',
+          expectedRevision: 2,
+          artifactId: 'artifact-1',
+          sha256: 'a'.repeat(64),
+          fileName: 'logo.png',
+          contentType: 'image/png',
+        },
+        actor(),
+        execution('uploadSportsTeamLogo'),
+      ),
+    ).resolves.toEqual(expect.objectContaining({ teamId: 'team-1', revision: 3 }));
+    expect(teamLogos.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      field: 'uploadEventFormImage',
+      owner: { formId: 'form-1' },
+      permission: Permission.EventForm.Update,
+      target: { eventFormId: 'form-1' },
+    },
+    {
+      field: 'uploadPendingEventFormImage',
+      owner: { ownerEventId: 'event-1' },
+      permission: Permission.EventForm.Create,
+      target: { eventId: 'event-1', allowScopedCollection: true },
+    },
+    {
+      field: 'uploadPendingEventFormImage',
+      owner: { ownerMajorEventId: 'major-1' },
+      permission: Permission.EventForm.Create,
+      target: { majorEventId: 'major-1', allowScopedCollection: true },
+    },
+  ])(
+    'checks $field owner permission before reading staged bytes: $owner',
+    async ({ field, owner, permission, target }) => {
+      const { rest, authorization, artifacts, formImages } = setup();
+      const args = {
+        ...owner,
+        artifactId: 'artifact-1',
+        sha256: 'a'.repeat(64),
+        fileName: 'banner.png',
+        contentType: 'image/png',
+      };
+      authorization.assertPermissions.mockRejectedValueOnce(new ForbiddenException());
+      await expect(rest.preflight(field, args, actor(), execution(field))).rejects.toThrow(ForbiddenException);
+      expect(authorization.assertPermissions).toHaveBeenCalledWith(actor(), [permission], target);
+      expect(artifacts.loadUpload).not.toHaveBeenCalled();
+      expect(formImages.upload).not.toHaveBeenCalled();
+      expect(formImages.uploadPending).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['previewDataTransfer', 'applyDataTransfer'])(
+    'requires exactly one complete document source for %s',
+    (field) => {
+      const { rest } = setup();
+      const schema = rest.operation(field)?.schema;
+      const reviewed = field === 'applyDataTransfer' ? { planHash: 'b'.repeat(64), allowPartial: false } : {};
+      const reference = { documentArtifactId: '019a4daa-1e09-70f8-82ef-7387bf68db0f', documentSha256: 'a'.repeat(64) };
+      expect(schema?.safeParse({ ...reviewed, ...reference }).success).toBe(true);
+      expect(schema?.safeParse({ ...reviewed, document: {} }).success).toBe(true);
+      for (const source of [
+        {},
+        { ...reference, document: {} },
+        { documentArtifactId: reference.documentArtifactId },
+        { documentSha256: reference.documentSha256 },
+      ]) {
+        expect(schema?.safeParse({ ...reviewed, ...source }).success).toBe(false);
+      }
+    },
+  );
 });

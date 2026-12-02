@@ -2,6 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Kind, parse, visit } from 'graphql';
 import ts from 'typescript';
+import { Permission } from '@cacic-fct/shared-permissions';
+import {
+  RECEIPT_ADMIN_PERMISSION,
+  RECEIPT_APPROVE_PERMISSION,
+  RECEIPT_REJECT_PERMISSION,
+  RECEIPT_UNDO_PERMISSION,
+} from '../../major-event-receipts/receipt.types';
 import { ADMIN_MCP_EXCLUSIONS, ADMIN_MCP_OPERATIONS } from './catalog';
 import { REST_ADMIN_OPERATION_FIELDS } from './rest-operations';
 
@@ -67,7 +74,75 @@ function projectionPaths(field: string): Set<string> {
   return paths;
 }
 
+function permissionDecorator(node: ts.MethodDeclaration | ts.ClassDeclaration): ts.CallExpression | undefined {
+  for (const decorator of ts.getDecorators(node) ?? []) {
+    const expression = decorator.expression;
+    if (ts.isCallExpression(expression) && expression.expression.getText() === 'RequirePermissions') {
+      return expression;
+    }
+  }
+  return undefined;
+}
+
+function permissionConstant(expression: ts.Expression): unknown {
+  if (ts.isIdentifier(expression) && expression.text === 'Permission') return Permission;
+  if (ts.isSpreadElement(expression) || ts.isAsExpression(expression)) {
+    return permissionConstant(expression.expression);
+  }
+  if (ts.isArrayLiteralExpression(expression)) return expression.elements.flatMap(permissionConstant);
+  if (ts.isIdentifier(expression)) {
+    const receiptPermissions: Record<string, Permission> = {
+      RECEIPT_ADMIN_PERMISSION,
+      RECEIPT_APPROVE_PERMISSION,
+      RECEIPT_REJECT_PERMISSION,
+      RECEIPT_UNDO_PERMISSION,
+    };
+    if (Object.hasOwn(receiptPermissions, expression.text)) return receiptPermissions[expression.text];
+    for (const statement of expression.getSourceFile().statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      const declaration = statement.declarationList.declarations.find(
+        (candidate) => ts.isIdentifier(candidate.name) && candidate.name.text === expression.text,
+      );
+      if (declaration?.initializer) return permissionConstant(declaration.initializer);
+    }
+  }
+  if (ts.isPropertyAccessExpression(expression)) {
+    const parent = permissionConstant(expression.expression);
+    if (typeof parent === 'object' && parent !== null) return Reflect.get(parent, expression.name.text);
+  }
+  throw new Error(`Review unsupported permission expression: ${expression.getText()}`);
+}
+
 describe('static administrative MCP catalog', () => {
+  const sources = new Map<string, Map<string, ts.MethodDeclaration>>();
+
+  it.each(ADMIN_MCP_OPERATIONS.filter((operation) => operation.transport !== 'REST'))(
+    'keeps $field permissions equal to its owning resolver metadata',
+    (operation) => {
+      let methods = sources.get(operation.source);
+      if (!methods) {
+        methods = operationMethods(sourceFile(operation.source));
+        sources.set(operation.source, methods);
+      }
+      const method = methods.get(operation.field);
+      if (!method) throw new Error(`Missing resolver ${operation.field}`);
+      // Nest chooses method metadata before class metadata, including an explicit
+      // empty decorator for services that authorize their dynamic operation.
+      const decorator =
+        permissionDecorator(method) ??
+        (ts.isClassDeclaration(method.parent) ? permissionDecorator(method.parent) : undefined);
+      if (!decorator) {
+        expect(operation.serviceAuthorized).toBe(true);
+        return;
+      }
+      const permissions = decorator.arguments.flatMap(permissionConstant);
+      expect({ field: operation.field, permissions: [...operation.permissions].sort() }).toEqual({
+        field: operation.field,
+        permissions: permissions.sort(),
+      });
+    },
+  );
+
   it('classifies every resolver operation so new fields require deliberate review', () => {
     const catalog = new Set(ADMIN_MCP_OPERATIONS.map((entry) => entry.field));
     const root = resolve(process.cwd(), 'src/app');

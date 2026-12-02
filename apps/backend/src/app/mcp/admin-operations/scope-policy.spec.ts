@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Permission } from '@cacic-fct/shared-permissions';
-import { ADMIN_MCP_OPERATIONS } from './catalog';
+import { ADMIN_MCP_OPERATIONS, type AdminMcpOperation } from './catalog';
 import { AdminMcpScopePolicy, argumentValues, operationContexts } from './scope-policy';
 const { jest } = import.meta;
 
@@ -32,7 +32,50 @@ function fixture(events: string[] = ['event-a'], groups: string[] = ['group-a'],
   return { policy, prisma, service: new AdminMcpScopePolicy(policy as never, prisma as never) };
 }
 
+function targetArguments(operation: AdminMcpOperation): Record<string, unknown> {
+  const args: Record<string, unknown> = {};
+  if (operation.target === 'GLOBAL' || operation.target.mode !== 'ARGUMENTS') return args;
+  for (const path of operation.target.paths) {
+    let owner = args;
+    const segments = path.argument.split('.');
+    for (const [index, segment] of segments.entries()) {
+      const array = segment.endsWith('[]');
+      const key = array ? segment.slice(0, -2) : segment;
+      if (index === segments.length - 1) {
+        owner[key] = array ? ['outside-target'] : 'outside-target';
+        break;
+      }
+      owner[key] ??= array ? [{}] : {};
+      const next = array ? (owner[key] as Record<string, unknown>[])[0] : owner[key];
+      if (typeof next !== 'object' || next === null || Array.isArray(next)) throw new Error('Invalid target fixture');
+      owner = next as Record<string, unknown>;
+    }
+  }
+  return args;
+}
+
 describe('administrative MCP local delegation scope', () => {
+  it.each(ADMIN_MCP_OPERATIONS)(
+    'denies $field when its target falls outside the delegated event',
+    async (operation) => {
+      const { service, policy, prisma } = fixture(['event-b']);
+      await expect(
+        service.operation({ mode: 'RESOURCE', kind: 'EVENT', id: 'event-a' }, operation, targetArguments(operation)),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      if (operation.target !== 'GLOBAL' && operation.target.mode === 'ARGUMENTS') {
+        expect(policy.resolveOperationTargets).toHaveBeenCalledWith(operation.permissions, {
+          primaryResource: 'sports-match',
+          [operation.target.paths[0].context]: 'outside-target',
+        });
+      } else {
+        // Collection/service/global operations require ALL_AUTHORIZED and may
+        // never infer global authority from a single-resource delegation.
+        expect(policy.resolveOperationTargets).not.toHaveBeenCalled();
+      }
+      expect(prisma.event.findFirst).not.toHaveBeenCalled();
+    },
+  );
+
   it('extracts every nested bulk target rather than taking the first item', () => {
     const args = { input: { actions: [{ matchId: 'match-a' }, { matchId: 'match-b' }, { matchId: 12 }] } };
     expect(argumentValues(args, 'input.actions[].matchId')).toEqual(['match-a', 'match-b']);

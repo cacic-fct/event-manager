@@ -33,7 +33,7 @@ describe('MCP response delivery and individual quotas with real Redis', () => {
   it('stores only a connection key digest, allows one per session, and caps expiration at session lifetime', async () => {
     const config = { resourceUrl: 'https://events.example.test/api/mcp/user' } as McpUserConfig;
     const sessionExpiresAt = Date.now() + 30_000;
-    const auth = { getSessionExpiration: async () => sessionExpiresAt } as KeycloakAuthService;
+    const auth = { getSessionExpiration: async () => sessionExpiresAt } as unknown as KeycloakAuthService;
     const connections = new McpUserConnectionKeys(redis, config, auth);
     const outcomes = await Promise.allSettled([connections.create('same-session'), connections.create('same-session')]);
     const issued = outcomes.filter((outcome) => outcome.status === 'fulfilled');
@@ -135,6 +135,52 @@ describe('MCP response delivery and individual quotas with real Redis', () => {
     await uploads.append('owner', ref.uploadId, 0, pdf.toString('base64'));
     await expect(uploads.consume('owner', ref.uploadId)).rejects.toThrow('SHA-256');
     await expect(uploads.consume('owner', ref.uploadId)).rejects.toThrow('SHA-256');
+  });
+
+  it('keeps small responses inline without allocating Redis state and rejects excessive results', async () => {
+    // JSON object syntax adds eleven bytes; the accented characters each need two UTF-8 bytes.
+    const inline = { text: `${'á'.repeat((96 * 1024 - 12) / 2)}x` };
+    expect(Buffer.byteLength(JSON.stringify(inline))).toBe(96 * 1024);
+    expect(await results.deliver('owner', inline)).toBe(inline);
+    expect(await redis.dbsize()).toBe(0);
+    await expect(results.deliver('owner', { text: 'x'.repeat(32 * 1024 * 1024) })).rejects.toThrow(
+      'Resultado excessivo',
+    );
+    expect(await redis.dbsize()).toBe(0);
+    await expect(results.deliver('owner', { text: `${inline.text}x` })).resolves.toMatchObject({
+      resultId: expect.any(String),
+      sizeBytes: 96 * 1024 + 1,
+      nextTool: 'read_user_result',
+    });
+  });
+
+  it('does not extend response lifetime while reading and rejects offsets outside the stored response', async () => {
+    const reference = (await results.deliver('owner', { text: 'x'.repeat(100000) })) as { resultId: string };
+    const key = (await redis.keys('*')).find((item) => item.endsWith(reference.resultId));
+    expect(key).toBeDefined();
+    await redis.expire(key as string, 30);
+    const chunk = await results.chunk('owner', reference.resultId, 0);
+    expect(await redis.ttl(key as string)).toBeLessThanOrEqual(30);
+    await expect(results.chunk('owner', reference.resultId, chunk.sizeBytes)).rejects.toThrow();
+    const last = await results.chunk('owner', reference.resultId, chunk.sizeBytes - 1);
+    expect(Buffer.from(last.base64, 'base64')).toEqual(Buffer.from('}'));
+    expect(last.nextOffset).toBeNull();
+  });
+
+  it('keeps upload metadata and bytes on the original lifetime and preserves bytes after a canceled read', async () => {
+    const bytes = Buffer.from('%PDF-1.7\nexample');
+    const reference = await uploads.begin('owner', bytes.length, sha256(bytes));
+    const key = (await redis.keys('*')).find((item) => item.endsWith(reference.uploadId));
+    expect(key).toBeDefined();
+    await redis.expire(key as string, 30);
+    await uploads.append('owner', reference.uploadId, 0, bytes.toString('base64'));
+    expect(await redis.ttl(key as string)).toBeLessThanOrEqual(30);
+    expect(await redis.ttl(`${key}:bytes`)).toBeLessThanOrEqual(30);
+    const controller = new AbortController();
+    const failure = new Error('response closed');
+    controller.abort(failure);
+    await expect(uploads.consume('owner', reference.uploadId, controller.signal)).rejects.toBe(failure);
+    await expect(uploads.consume('owner', reference.uploadId)).resolves.toEqual(bytes);
   });
 
   it('enforces separate operation quotas across clients with atomic account-wide consumption', async () => {

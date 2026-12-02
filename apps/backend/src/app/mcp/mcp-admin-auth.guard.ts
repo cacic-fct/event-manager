@@ -1,4 +1,4 @@
-import { MCP_ADMIN_PROPOSAL_TOOLS } from './mcp-admin-tools';
+import { adminFileStagingScope, MCP_ADMIN_FILE_STAGING_TOOLS, MCP_ADMIN_PROPOSAL_TOOLS } from './mcp-admin-tools';
 import {
   type CanActivate,
   type ExecutionContext,
@@ -49,12 +49,7 @@ export class McpAdminAuthGuard implements CanActivate {
       const params =
         isRecord(body) && body['method'] === 'tools/call' && isRecord(body['params']) ? body['params'] : undefined;
       if (params) {
-        const requiredScope =
-          MCP_ADMIN_PROPOSAL_TOOLS.some((name) => name === params['name']) ||
-          (typeof params['name'] === 'string' &&
-            (params['name'].startsWith('propose_admin_') || params['name'] === 'get_admin_proposal_status'))
-            ? MCP_ADMIN_PROPOSE_SCOPE
-            : MCP_ADMIN_READ_SCOPE;
+        const requiredScope = this.toolScope(params, user.oidcScopeSet.has(MCP_ADMIN_READ_SCOPE));
         if (!user.oidcScopeSet.has(requiredScope)) {
           setMcpOAuthChallenge(response, this.config.metadataUrl, requiredScope, 'insufficient_scope');
           throw new ForbiddenException('Escopo OAuth insuficiente para esta ferramenta.');
@@ -79,5 +74,20 @@ export class McpAdminAuthGuard implements CanActivate {
       }
       throw error;
     }
+  }
+
+  private toolScope(params: Record<string, unknown>, hasReadScope: boolean) {
+    const name = params['name'];
+    if (MCP_ADMIN_FILE_STAGING_TOOLS.some((tool) => name === tool)) {
+      const args = params['arguments'];
+      return adminFileStagingScope(isRecord(args) ? args['operation'] : undefined, hasReadScope);
+    }
+    if (
+      MCP_ADMIN_PROPOSAL_TOOLS.some((tool) => name === tool) ||
+      (typeof name === 'string' && (name.startsWith('propose_admin_') || name === 'get_admin_proposal_status'))
+    ) {
+      return MCP_ADMIN_PROPOSE_SCOPE;
+    }
+    return MCP_ADMIN_READ_SCOPE;
   }
 }

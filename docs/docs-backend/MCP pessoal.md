@@ -14,7 +14,7 @@ O transporte é Streamable HTTP sem sessões persistentes. Consultas públicas f
 2. No assistente, adicione um servidor MCP remoto do tipo **HTTP (Streamable HTTP)**. Cole o endereço uma única vez. As ferramentas públicas funcionam sem login.
 3. Para ler seus dados, inicie a conexão pelo assistente e entre no CACiC SSO na página que ele abrir. Confira o aplicativo e os escopos solicitados. O escopo de escrita sozinho não permite alterar dados: a preferência da conta começa em somente leitura. O assistente cadastra seu próprio cliente OAuth usando o documento de metadados, sem pedir um ID ao usuário.
 
-Se o assistente não completar o login, abra **Meu assistente não consegue entrar pelo CACiC** em Preferências. Crie a chave temporária e cole no campo de token do assistente. A chave aparece uma vez, vale por até uma hora, perde a validade no fim da sessão e pode ser desativada na mesma tela.
+Se o assistente não completar o login, abra **Meu assistente não consegue entrar pelo CACiC** em Preferências. Crie a chave temporária e cole no campo de token do assistente. A chave aparece uma vez, vale por até uma hora, perde a validade no fim da sessão e pode ser desativada na mesma tela. Ela permite consultas pessoais e pode solicitar escritas conforme o consentimento configurado em Preferências.
 
 ## Escopo e cobertura
 

@@ -470,7 +470,10 @@ jobs:
           SUBSCRIPTION_COUNTERS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fct_app_subscription_counters_test
         run: bunx nx run backend:test-subscription-counters-postgres
 
-      - name: Run backend auth e2e tests with fresh Keycloak
+      - name: Verify MCP persistence, authorization, and read delivery
+        run: bunx nx run-many -t test-mcp-postgres test-mcp-read-delivery -p backend
+
+      - name: Run backend E2E tests with fresh Keycloak
         run: bun run e2e:backend:keycloak -- --coverage
 
       - name: Collect backend e2e coverage reports
@@ -950,7 +953,10 @@ jobs:
           SUBSCRIPTION_COUNTERS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fct_app_subscription_counters_test
         run: bunx nx run backend:test-subscription-counters-postgres
 
-      - name: Run backend auth e2e tests with fresh Keycloak
+      - name: Verify MCP persistence, authorization, and read delivery
+        run: bunx nx run-many -t test-mcp-postgres test-mcp-read-delivery -p backend
+
+      - name: Run backend E2E tests with fresh Keycloak
         run: bun run e2e:backend:keycloak
 
   untrusted-pr-build:
