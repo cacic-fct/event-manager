@@ -240,6 +240,14 @@ function subscriptionFormFixture(): PublicEventForm {
   };
 }
 
+function futureEventDates(daysFromNow = 1): { startDate: string; endDate: string } {
+  const start = new Date(Date.now() + daysFromNow * 24 * 60 * 60 * 1000);
+  return {
+    startDate: start.toISOString(),
+    endDate: new Date(start.getTime() + 60 * 60 * 1000).toISOString(),
+  };
+}
+
 describe('Event', () => {
   it('masks forbidden event resource lookups as shared not found', async () => {
     TestBed.resetTestingModule();
@@ -727,6 +735,7 @@ describe('Event', () => {
 
   it('answers required subscription-flow forms before saving a standalone event subscription', async () => {
     TestBed.resetTestingModule();
+    const dates = futureEventDates();
     const listCurrentUserForms = vi.fn(() => of([subscriptionFormFixture()]));
     const getCurrentUserResponse = vi.fn(() => of(null));
     const open = vi.fn(() => ({ afterClosed: () => of({ confirmed: true }) }));
@@ -734,8 +743,7 @@ describe('Event', () => {
       event: {
         ...defaultEventPageData().event,
         allowSubscription: true,
-        startDate: '2026-12-03T10:00:00.000Z',
-        endDate: '2026-12-03T11:00:00.000Z',
+        ...dates,
       },
     });
     const subscribeToEvent = vi.fn(() => of(eventPageData.event));
@@ -797,6 +805,7 @@ describe('Event', () => {
 
   it('keeps multiple-response subscription forms editable after an existing response', async () => {
     TestBed.resetTestingModule();
+    const dates = futureEventDates();
     const form = {
       ...subscriptionFormFixture(),
       responseMode: 'MULTIPLE_PER_TARGET' as const,
@@ -821,8 +830,7 @@ describe('Event', () => {
       event: {
         ...defaultEventPageData().event,
         allowSubscription: true,
-        startDate: '2026-12-03T10:00:00.000Z',
-        endDate: '2026-12-03T11:00:00.000Z',
+        ...dates,
       },
     });
     const newFixture = await createEventComponentFixture(
@@ -982,22 +990,22 @@ describe('Event', () => {
 
   it('loads subscription-flow forms for all eligible events in a grouped event subscription', async () => {
     TestBed.resetTestingModule();
+    const eventDates = futureEventDates();
+    const siblingEventDates = futureEventDates(2);
     const groupEvent = {
       ...defaultEventPageData().event,
       id: 'event-2',
       name: 'Evento irmão',
       allowSubscription: true,
       eventGroupId: 'group-1',
-      startDate: '2026-12-04T10:00:00.000Z',
-      endDate: '2026-12-04T11:00:00.000Z',
+      ...siblingEventDates,
     };
     const eventPageData = defaultEventPageData({
       event: {
         ...defaultEventPageData().event,
         allowSubscription: true,
         eventGroupId: 'group-1',
-        startDate: '2026-12-03T10:00:00.000Z',
-        endDate: '2026-12-03T11:00:00.000Z',
+        ...eventDates,
       },
     });
     const siblingForm = {
