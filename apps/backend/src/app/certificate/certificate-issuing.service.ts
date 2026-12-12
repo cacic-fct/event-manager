@@ -591,6 +591,7 @@ export class CertificateIssuingService {
       );
     }
 
+    const createNotifications = options.createNotifications !== false;
     const shouldNotifyNow =
       (options.notify ?? true) && (options.prisma === undefined || options.prisma === this.prisma);
     const prisma = options.prisma ?? this.prisma;
@@ -662,8 +663,9 @@ export class CertificateIssuingService {
           issuedById,
           client,
           options.auditActor,
+          createNotifications,
         );
-        if (options.createNotifications !== false) {
+        if (createNotifications) {
           await this.notificationJobs?.createPendingOutbox(certificate, client);
         }
         return certificate;
@@ -714,8 +716,9 @@ export class CertificateIssuingService {
         issuedById,
         client,
         options.auditActor,
+        createNotifications,
       );
-      if (options.createNotifications !== false) {
+      if (createNotifications) {
         await this.notificationJobs?.createPendingOutbox(certificate, client);
       }
       return certificate;
@@ -768,8 +771,9 @@ export class CertificateIssuingService {
     actorId: string | undefined,
     prisma: CertificateWriteClient,
     actor?: AuditActor,
+    createNotifications = false,
   ): Promise<void> {
-    return this.audit.record(before, after, operation, actorId, prisma, actor);
+    return this.audit.record(before, after, operation, actorId, prisma, actor, createNotifications);
   }
 
   private async notifyCertificateAvailable(certificate: CertificateRecord): Promise<void> {

@@ -1,3 +1,4 @@
+import { notificationAudit } from '../notifications/notification-audit';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { EventAudience, Prisma } from '@prisma/client';
 import { AudienceInvitationService, type AudienceInvitationTarget } from './audience-invitation.service';
@@ -148,6 +149,14 @@ export async function applyAudienceSettings(
           invitationPersonIds: changes.invitations.map((item) => item.personId).sort(),
         }
       : {}),
+  };
+}
+
+export function invitationAuditMetadata(change?: AudienceChange) {
+  if (!change?.personIds.length) return undefined;
+  return {
+    ...notificationAudit('audienceInvitation', 'INVITEES'),
+    invitedCount: change.personIds.length,
   };
 }
 

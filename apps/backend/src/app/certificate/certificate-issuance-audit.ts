@@ -1,3 +1,4 @@
+import { notificationAudit } from '../notifications/notification-audit';
 import { AuditLogActorType, AuditLogEntityType, AuditLogOperation } from '@prisma/client';
 import { isDeepStrictEqual } from 'node:util';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -17,6 +18,7 @@ export class CertificateIssuanceAudit {
     actorId: string | undefined,
     prisma: CertificateWriteClient,
     actor?: AuditActor,
+    createNotifications = false,
   ): Promise<void> {
     const resolvedActor = actor ?? (await this.resolveActor(actorId, prisma));
     const config = after.config;
@@ -30,8 +32,11 @@ export class CertificateIssuanceAudit {
         actor: resolvedActor,
         before: before ? toCertificateAuditSnapshot(before) : null,
         after: toCertificateAuditSnapshot(after),
-        force: operation !== AuditLogOperation.REISSUE || renderedDataChanged,
-        ...(operation === AuditLogOperation.REISSUE ? { metadata: { renderedDataChanged } } : {}),
+        force: operation !== AuditLogOperation.REISSUE || renderedDataChanged || createNotifications,
+        metadata: {
+          ...(operation === AuditLogOperation.REISSUE ? { renderedDataChanged } : {}),
+          ...(createNotifications ? notificationAudit('certificateAvailable', 'CERTIFICATE_HOLDER') : {}),
+        },
         summary:
           operation === AuditLogOperation.UPDATE
             ? before?.revocationReason === 'MANUAL_RECIPIENT_REMOVED'

@@ -28,6 +28,7 @@ import { AudienceInvitationService } from '../audiences/audience-invitation.serv
 import {
   applyAudienceSettings,
   assertAudienceCloneAllowed,
+  invitationAuditMetadata,
   withAudienceAudit,
   withoutAudienceInput,
   type AudienceChange,
@@ -259,6 +260,7 @@ export class EventGroupsResolver {
           entityLabel: created.name,
           operation: AuditLogOperation.CREATE,
           actor: this.getUser(context),
+          metadata: invitationAuditMetadata(audienceChange),
           after: eventContentAuditSnapshot(withAudienceAudit(created, audienceChange)),
           scope: {
             permission: Permission.EventGroup.Create,
@@ -364,6 +366,7 @@ export class EventGroupsResolver {
           operation: AuditLogOperation.UPDATE,
           actor: this.getUser(context),
           before: eventContentAuditSnapshot(withAudienceAudit(previous, audienceChange, true)),
+          metadata: invitationAuditMetadata(audienceChange),
           after: eventContentAuditSnapshot(withAudienceAudit(updated, audienceChange)),
           scope: { permission: Permission.EventGroup.Update, eventGroupId: updated.id },
           summary: 'Grupo de eventos atualizado.',

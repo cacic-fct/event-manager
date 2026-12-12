@@ -4,12 +4,13 @@ import { resolveRoleIdsForPermission } from './effective-role-scopes';
 import { NovuNotificationsService } from '../notifications/novu-notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-export async function findPermissionNotificationRecipients(params: {
+type PermissionTargets = {
   prisma: PrismaService;
-  notifications: NovuNotificationsService;
   permissions: readonly Permission[];
   event?: { id: string; majorEventId?: string | null; eventGroupId?: string | null };
-}) {
+};
+
+export async function assignedNotificationUserIds(params: PermissionTargets) {
   const now = new Date();
   const scopedGrantMatches: Prisma.EventManagerRoleAssignmentScopeWhereInput[] = [
     { scope: EventManagerPermissionScope.GLOBAL },
@@ -70,12 +71,18 @@ export async function findPermissionNotificationRecipients(params: {
       },
     },
   });
-  const assignedUserIds = assignments.flatMap((assignment) => [
+  return assignments.flatMap((assignment) => [
     ...(assignment.person && !assignment.person.deletedAt && assignment.person.userId
       ? [assignment.person.userId]
       : []),
     ...(assignment.group?.members.flatMap((member) => (member.person.userId ? [member.person.userId] : [])) ?? []),
   ]);
+}
+
+export async function findPermissionNotificationRecipients(
+  params: PermissionTargets & { notifications: NovuNotificationsService },
+) {
+  const assignedUserIds = await assignedNotificationUserIds(params);
   const users = await params.prisma.user.findMany({
     where: { OR: [{ role: UserRole.ADMIN }, { id: { in: assignedUserIds } }] },
     select: {

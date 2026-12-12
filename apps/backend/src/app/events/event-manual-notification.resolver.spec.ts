@@ -57,6 +57,7 @@ describe('manual event notifications', () => {
           scope: { eventId: 'event', permission: Permission.Event.Update },
           metadata: expect.objectContaining({
             audience,
+            notification: { workflow: 'event-manual-notification', audience, decision: 'REQUESTED' },
             message: 'Atualização do Evento',
             personIds: ['person'],
             requestId,

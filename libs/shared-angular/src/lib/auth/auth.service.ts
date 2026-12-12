@@ -109,6 +109,7 @@ export class AuthService {
         return;
       }
 
+      this.restoreOnboardingFragment();
       if (await this.loadCurrentUser()) {
         await this.redirectToOnboardingIfNeeded();
         return;
@@ -633,8 +634,19 @@ export class AuthService {
 
   private buildAccountOnboardingRedirectUrl(returnTo: string): string {
     const url = new URL(this.accountLoginUrl);
-    url.searchParams.set('ru', returnTo);
+    // Account Manager rejects fragments. Keep the full URL in this tab only.
+    const destination = new URL(returnTo);
+    destination.hash = '';
+    url.searchParams.set('ru', destination.href);
     return url.toString();
+  }
+
+  private restoreOnboardingFragment(): void {
+    const pending = this.getSessionStorageItem(this.onboardingReturnStorageKey);
+    const { href, hash } = window.location;
+    if (!hash && pending?.startsWith(`${href}#`)) {
+      window.history.replaceState(window.history.state, '', pending);
+    }
   }
 
   private refreshAccountTrackingCookiesBestEffort(): void {

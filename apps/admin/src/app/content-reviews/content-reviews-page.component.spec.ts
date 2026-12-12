@@ -7,6 +7,61 @@ import { ContentReviewsApi, type ContentReviewPage } from './content-reviews-api
 import { ContentReviewsPageComponent } from './content-reviews-page.component';
 
 describe('ContentReviewsPageComponent live updates', () => {
+  it('previews only published Google photos and handles failed loads and refreshed values', async () => {
+    const photo = 'https://lh3.googleusercontent.com/a/lecturer';
+    const list = vi.fn().mockImplementation(async () => ({
+      hasNextPage: false,
+      groups: [
+        {
+          id: 'profile',
+          isProfile: true,
+          targetName: 'Ana',
+          items: [
+            {
+              key: 'profile',
+              authorName: 'Ana',
+              fields: [
+                { key: 'photo', before: 'Oculta', after: photo },
+                { key: 'biography', before: null, after: photo },
+              ],
+            },
+          ],
+        },
+      ],
+    }));
+    TestBed.configureTestingModule({
+      imports: [ContentReviewsPageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ContentReviewsApi, useValue: { list } },
+        { provide: RealtimeApiService, useValue: { watchContentReviews: () => NEVER } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ContentReviewsPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelectorAll('img')).toHaveLength(1);
+    const image = root.querySelector('img');
+    if (!image) throw new Error('Missing photo preview');
+    expect(image.src).toBe(photo);
+    expect(image.alt).toBe('Foto publicada de Ana');
+    expect(root.textContent).toContain('Oculta');
+    image.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Foto indisponível');
+    const page = await list();
+    const field = page.groups[0].items[0].fields[0];
+    field.before = photo + '-previous';
+    field.after = 'https://lh3.googleusercontent.com.example.org/photo';
+    fixture.componentInstance.result.set(page);
+    fixture.detectChanges();
+    expect(root.querySelectorAll('img')).toHaveLength(1);
+    expect(root.querySelector('img')?.src).toBe(field.before);
+    expect(root.textContent).not.toContain(field.after);
+  });
+
   it('confirms a material editing block for the selected proposal and keeps it in the queue', async () => {
     const group = {
       id: 'review-id',

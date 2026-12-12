@@ -513,7 +513,7 @@ describe('EventFormsService', () => {
 
   it('schedules future form publication and records an audit entry', async () => {
     const scheduledPublishAt = new Date('2100-07-01T12:00:00.000Z');
-    const form = formRecord({ ownerEventId: 'event-1' });
+    const form = formRecord({ ownerEventId: 'event-1', links: [linkRecord({ notifyOnPublish: true })] });
     const scheduled = {
       ...form,
       publicationState: PublicationState.SCHEDULED,
@@ -528,6 +528,10 @@ describe('EventFormsService', () => {
     const result = await service.publishForm('form-1', scheduledPublishAt, authenticatedUser);
 
     expect(result.publicationState).toBe(PublicationState.SCHEDULED);
+    expect(auditLog.record.mock.calls[0][0].metadata).toMatchObject({
+      notification: { workflow: 'event-form-available', decision: 'CONFIGURED' },
+      targets: [{ linkId: form.links[0].id, audiences: form.links[0].audiences }],
+    });
     expect(prisma.eventForm.update).toHaveBeenCalledWith({
       where: { id: 'form-1' },
       data: {

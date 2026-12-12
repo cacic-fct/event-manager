@@ -1135,6 +1135,13 @@ describe('EventSubscriptionsResolver', () => {
         before: expect.objectContaining({ subscriptionStatus: SubscriptionStatus.WAITING_RECEIPT_UPLOAD }),
         after: expect.objectContaining({ subscriptionStatus: SubscriptionStatus.CONFIRMED }),
         summary: 'Inscrição em grande evento atualizada.',
+        metadata: {
+          notification: {
+            workflow: 'major-event-subscription-status-changed',
+            audience: 'SUBSCRIBER',
+            decision: 'REQUESTED',
+          },
+        },
       }),
       tx,
     );

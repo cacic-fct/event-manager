@@ -65,6 +65,36 @@ describe('subscriber information publication', () => {
     expect(queue.add).not.toHaveBeenCalled();
   });
 
+  it('keeps approval on the edit and records the exact revision without duplicating private content', async () => {
+    await resolver.updateEventSubscriberInformation('event', 'Private link', true, {});
+    expect(audit.record).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: user,
+        operation: 'UPDATE',
+        after: { subscriberInformation: 'Private link' },
+        metadata: {
+          notifySubscribers: true,
+          revision: queue.add.mock.calls[0][1].revision,
+          notification: {
+            workflow: 'event-subscriber-information',
+            audience: 'SUBSCRIBERS',
+            decision: 'REQUESTED',
+          },
+        },
+      }),
+      tx,
+    );
+  });
+
+  it('blocks an unchanged-content notice if its approval cannot be recorded', async () => {
+    audit.record.mockRejectedValue(new Error('Audit unavailable'));
+    await expect(
+      resolver.updateEventSubscriberInformation('event', previous.subscriberInformation, true, {}),
+    ).rejects.toThrow('Audit unavailable');
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+
   it('enqueues an explicitly requested notice after commit and uses a stable revision on retry', async () => {
     await resolver.updateEventSubscriberInformation('event', previous.subscriberInformation, true, {});
     const first = queue.add.mock.calls[0];
@@ -77,6 +107,7 @@ describe('subscriber information publication', () => {
 
   it('never sends a notice for cleared information or a rolled back save', async () => {
     await resolver.updateEventSubscriberInformation('event', null, true, {});
+    expect(audit.record.mock.calls[0][0].metadata).toEqual({ notifySubscribers: false });
     expect(queue.add).not.toHaveBeenCalled();
     tx.event.update.mockRejectedValue(new Error('Rollback'));
     await expect(resolver.updateEventSubscriberInformation('event', 'New link', true, {})).rejects.toThrow('Rollback');
@@ -94,6 +125,16 @@ describe('subscriber information publication', () => {
 
     await resolver.updateEventSubscriberInformation('event', previous.subscriberInformation, true, {});
 
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: user,
+        operation: 'SUBMIT',
+        force: true,
+        metadata: expect.objectContaining({ revision: revision.toISOString() }),
+      }),
+      tx,
+    );
+    expect(audit.record.mock.invocationCallOrder[0]).toBeLessThan(retry.mock.invocationCallOrder[0]);
     expect(retry).toHaveBeenCalledTimes(1);
     expect(retry).toHaveBeenCalledWith('failed');
     expect(queue.add).not.toHaveBeenCalled();
@@ -120,6 +161,7 @@ describe('subscriber information publication', () => {
 
     await resolver.updateEventSubscriberInformation('event', previous.subscriberInformation, true, {});
 
+    expect(audit.record).not.toHaveBeenCalled();
     expect(retry).not.toHaveBeenCalled();
     expect(queue.add).not.toHaveBeenCalled();
   });

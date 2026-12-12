@@ -1,3 +1,4 @@
+import { notificationAudit } from '../notifications/notification-audit';
 import { currentMcpAttribution } from '../audit-log/mcp-job-attribution';
 import { MAX_EVENT_NOTIFICATION_LENGTH } from '@cacic-fct/shared-event-preparation';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
@@ -127,6 +128,7 @@ export class EventManualNotificationResolver {
             summary,
             scope: { permission: Permission.Event.Update, eventId },
             metadata: {
+              ...notificationAudit('eventManualNotification', audience),
               category: 'manual-event-notification',
               audience,
               requestId,

@@ -224,6 +224,10 @@ describe('ticket transfer mutations', () => {
     );
     const audit = f.tx.auditLogEntry.create.mock.calls.at(-1)?.[0].data;
     expect(audit?.actorId).toBe('admin-user');
+    expect(audit?.metadata).toMatchObject({
+      notification: { workflow: 'ticket-transfer', decision: 'REQUESTED' },
+      notificationTypes: notifications.map(({ notificationType }) => notificationType),
+    });
     expect(audit?.after).toEqual(expect.objectContaining({ senderStatus: TicketTransferSenderStatus.CANCELED }));
   });
 

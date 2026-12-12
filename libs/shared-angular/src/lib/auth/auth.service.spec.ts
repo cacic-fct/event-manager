@@ -257,6 +257,35 @@ describe('AuthService silent SSO fallback', () => {
     }
   });
 
+  it('sends a fragment-free return URL and restores the anchor before initial navigation', async () => {
+    const original = window.location.href;
+    const destination = new URL('/app/events/42?tab=tickets&sort=desc', original).href;
+    const pending = `${destination}#details`;
+    const login = new URL(service['buildAccountOnboardingRedirectUrl'](pending));
+    expect(login.pathname).toBe('/api/auth/login');
+    expect(login.searchParams.get('ru')).toBe(destination);
+
+    try {
+      window.history.replaceState(null, '', destination);
+      window.sessionStorage.setItem('cacic-eventos:onboarding-return-url', pending);
+      Reflect.set(service, 'http', { get: () => of({ claims: { is_onboarded: true } }) });
+      await service.initialize();
+
+      expect(window.location.href).toBe(pending);
+      expect(window.sessionStorage.getItem('cacic-eventos:onboarding-return-url')).toBeNull();
+    } finally {
+      window.history.replaceState(null, '', original);
+    }
+  });
+
+  it('ignores an onboarding anchor from a different destination', async () => {
+    const current = window.location.href;
+    window.sessionStorage.setItem('cacic-eventos:onboarding-return-url', `${current}?other=1#details`);
+    Reflect.set(service, 'http', { get: () => of({ claims: { is_onboarded: true } }) });
+    await service.initialize();
+    expect(window.location.href).toBe(current);
+  });
+
   it('recovers after onboarding with a refreshed claim even when return storage is unavailable', async () => {
     service.user.set({ sub: 'user-1', claims: { is_onboarded: false } });
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {

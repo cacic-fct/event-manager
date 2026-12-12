@@ -1,9 +1,23 @@
 import { ANONYMOUS_AUDIENCE, audienceContext } from './audience-context';
 import { EventAudience } from '@prisma/client';
-import { applyAudienceSettings, normalizeAudienceInput, withoutAudienceInput } from './audience-input';
+import {
+  applyAudienceSettings,
+  invitationAuditMetadata,
+  normalizeAudienceInput,
+  withoutAudienceInput,
+} from './audience-input';
 const { jest } = import.meta;
 
 describe('audience configuration', () => {
+  it('counts only invitation candidates without copying identities into metadata', () => {
+    const target = { targetType: 'EVENT' as const, targetId: 'event' };
+    expect(invitationAuditMetadata({ target, personIds: [] })).toBeUndefined();
+    expect(invitationAuditMetadata({ target, personIds: ['person'] })).toEqual({
+      notification: { workflow: 'audience-invitation', audience: 'INVITEES', decision: 'REQUESTED' },
+      invitedCount: 1,
+    });
+  });
+
   it('keeps legacy/default targets public and removes stale course restrictions when changing audience', () => {
     expect(normalizeAudienceInput({})).toEqual({ audience: EventAudience.PUBLIC, audienceCourseCodes: [] });
     expect(

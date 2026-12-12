@@ -53,6 +53,7 @@ import { AudienceInvitationService } from '../audiences/audience-invitation.serv
 import {
   applyAudienceSettings,
   assertAudienceCloneAllowed,
+  invitationAuditMetadata,
   withAudienceAudit,
   withoutAudienceInput,
   type AudienceChange,
@@ -542,6 +543,7 @@ export class EventsResolver {
           entityLabel: createdEvent.name,
           operation: AuditLogOperation.CREATE,
           actor: this.getUser(context),
+          metadata: invitationAuditMetadata(audienceChange),
           after: eventContentAuditSnapshot(withAudienceAudit(createdEvent, audienceChange)),
           scope: {
             permission: Permission.Event.Create,
@@ -665,6 +667,7 @@ export class EventsResolver {
           before: eventContentAuditSnapshot(
             withAudienceAudit(omitPublicationAuditFields(previousEvent), audienceChange, true),
           ),
+          metadata: invitationAuditMetadata(audienceChange),
           after: eventContentAuditSnapshot(withAudienceAudit(omitPublicationAuditFields(updatedAudit), audienceChange)),
           scope: {
             permission: Permission.Event.Update,

@@ -13,6 +13,12 @@ O backend é a autoridade final para permissões administrativas. A interface or
 
 Não replique as permissões humanas em recursos, escopos ou políticas do Keycloak Authorization Services. Papéis M2M são separados e exigem validação do principal e do audience da integração.
 
+## Retorno após completar o cadastro
+
+Os aplicativos público e administrativo enviam a URL de retorno no parâmetro `ru` de `/api/auth/login` do Account Manager. Configure `ALLOWED_REDIRECT_URLS` no Account Manager com as origens e os caminhos permitidos para ambos. O Account Manager guarda o destino validado na nova sessão até a conclusão do cadastro. Sem um destino válido, a pessoa segue para a lista de aplicativos.
+
+O fragmento da URL (por exemplo, `#detalhes`) fica no `sessionStorage` da aba. O aplicativo o restaura ao retornar ao mesmo endereço, com os mesmos parâmetros de consulta.
+
 ## Onde fica a implementação
 
 - `libs/shared-permissions/src/lib/permission-types.ts` e `permission-catalog.ts`: constantes e catálogo;

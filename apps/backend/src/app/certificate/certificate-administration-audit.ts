@@ -1,3 +1,4 @@
+import { notificationAudit } from '../notifications/notification-audit';
 import { AuditLogActorType, AuditLogEntityType, AuditLogOperation, type CertificateIssuanceRun } from '@prisma/client';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { type AuditPrismaClient } from '../audit-log/audit-log.types';
@@ -81,6 +82,9 @@ export class CertificateAdministrationAudit {
       scheduledAt: run.scheduledAt.toISOString(),
       reissue: run.reissue,
       notifyRecipients: run.notifyRecipients,
+      ...(operation === AuditLogOperation.ISSUE && !run.automatic && run.notifyRecipients
+        ? notificationAudit('certificateAvailable', 'CERTIFICATE_HOLDERS')
+        : {}),
       automatic: run.automatic,
       certificateCount: run.certificateCount,
       error: run.error,

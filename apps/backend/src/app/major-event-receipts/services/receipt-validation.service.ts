@@ -1,3 +1,4 @@
+import { notificationAudit } from '../../notifications/notification-audit';
 import {
   ensureWorkspaceTierSubscriptionPolicy,
   loadWorkspaceTierSubscriptionPolicy,
@@ -157,6 +158,7 @@ export class ReceiptValidationService {
           entityLabel: 'Comprovante de pagamento',
           operation: AuditLogOperation.APPROVE,
           actor: authenticatedUser,
+          metadata: notificationAudit('majorEventSubscriptionStatusChanged', 'SUBSCRIBER'),
           before: {
             subscriptionStatus: subscription.subscriptionStatus,
             receiptRejectionReason: subscription.receiptRejectionReason,
@@ -242,6 +244,7 @@ export class ReceiptValidationService {
           entityLabel: 'Comprovante de pagamento',
           operation: AuditLogOperation.REJECT,
           actor: authenticatedUser,
+          metadata: notificationAudit('majorEventSubscriptionStatusChanged', 'SUBSCRIBER'),
           before: {
             subscriptionStatus: subscription.subscriptionStatus,
             receiptRejectionReason: subscription.receiptRejectionReason,
@@ -373,6 +376,7 @@ export class ReceiptValidationService {
           entityLabel: 'Comprovante de pagamento',
           operation: AuditLogOperation.UNDO,
           actor: authenticatedUser,
+          metadata: notificationAudit('majorEventSubscriptionStatusChanged', 'SUBSCRIBER'),
           before: {
             subscriptionStatus: existingAction.nextStatus,
             receiptRejectionReason: existingAction.nextRejectionReason,

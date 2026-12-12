@@ -1,5 +1,6 @@
 import { provideRouter } from '@angular/router';
 import { applicationConfig, type Meta, type StoryObj } from '@storybook/angular';
+import { http, HttpResponse } from 'msw';
 import { NEVER } from 'rxjs';
 import { RealtimeApiService } from '../graphql/realtime-api.service';
 import { ContentReviewsApi, type ContentReviewPage } from './content-reviews-api.service';
@@ -92,6 +93,16 @@ function mockQueue(page: ContentReviewPage, decisionError?: string) {
 
 export const Materials: Story = { decorators: [mockQueue(queue)] };
 
+const photo = 'https://lh3.googleusercontent.com/a/storybook-lecturer';
+const photoHandler = http.get(
+  photo,
+  () =>
+    new HttpResponse(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="lavender"/><circle cx="50" cy="35" r="21" fill="slateblue"/><circle cx="50" cy="100" r="38" fill="slateblue"/></svg>',
+      { headers: { 'Content-Type': 'image/svg+xml' } },
+    ),
+);
+
 const lecturerQueue: ContentReviewPage = {
   hasNextPage: false,
   groups: [
@@ -103,6 +114,13 @@ const lecturerQueue: ContentReviewPage = {
       isProfile: true,
       profileEditingBlocked: false,
       items: [
+        {
+          key: 'photo',
+          authorName: 'Marina Souza',
+          fields: [{ key: 'photo', before: 'Oculta', after: photo }],
+          beforeMaterial: null,
+          afterMaterial: null,
+        },
         {
           key: 'biography',
           authorName: 'Marina Souza',
@@ -121,9 +139,13 @@ const lecturerQueue: ContentReviewPage = {
   ],
 };
 
-export const LecturerProfile: Story = { decorators: [mockQueue(lecturerQueue)] };
+export const LecturerProfile: Story = {
+  parameters: { msw: { handlers: [photoHandler] } },
+  decorators: [mockQueue(lecturerQueue)],
+};
 
 export const LecturerProfileDecisionError: Story = {
+  parameters: { msw: { handlers: [photoHandler] } },
   decorators: [mockQueue(lecturerQueue, 'A fila mudou. Atualize a página antes de revisar.')],
 };
 

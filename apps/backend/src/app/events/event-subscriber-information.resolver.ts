@@ -1,3 +1,4 @@
+import { notificationAudit } from '../notifications/notification-audit';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Args, Context, Field, Mutation, ObjectType, Query, Resolver } from '@nestjs/graphql';
 import { AuditLogEntityType, AuditLogOperation } from '@prisma/client';
@@ -116,7 +117,18 @@ export class EventSubscriberInformationResolver {
       throw new BadRequestException('As informações devem ter até 10.000 caracteres.');
     }
     const normalized = content?.trim() || null;
-    const saved = await this.prisma.$transaction(async (tx) => {
+    const notificationMetadata = (revision: string) => ({
+      notifySubscribers: true,
+      ...notificationAudit('eventSubscriberInformation', 'SUBSCRIBERS'),
+      revision,
+    });
+    const auditContext = {
+      entityType: AuditLogEntityType.EVENT,
+      entityId: eventId,
+      actor: user,
+      scope: { permission: Permission.Event.Update, eventId },
+    };
+    const { saved, changed } = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT "id" FROM "events" WHERE "id" = ${eventId} AND "deletedAt" IS NULL FOR UPDATE`;
       const previous = await tx.event.findFirst({
         where: { id: eventId, deletedAt: null },
@@ -131,7 +143,7 @@ export class EventSubscriberInformationResolver {
       if (notifySubscribers && normalized && previous.publicationState !== 'PUBLISHED') {
         throw new BadRequestException('Publique o evento antes de notificar os inscritos.');
       }
-      if (previous.subscriberInformation === normalized) return previous;
+      if (previous.subscriberInformation === normalized) return { saved: previous, changed: false };
       const previousRevision = previous.subscriberInformationUpdatedAt?.getTime() ?? 0;
       const updatedAt = new Date(Math.max(Date.now(), previousRevision + 1));
       const event = await tx.event.update({
@@ -150,29 +162,49 @@ export class EventSubscriberInformationResolver {
       });
       await this.audit.record(
         {
-          entityType: AuditLogEntityType.EVENT,
-          entityId: eventId,
+          ...auditContext,
           entityLabel: event.name,
           operation: AuditLogOperation.UPDATE,
-          actor: user,
           before: { subscriberInformation: previous.subscriberInformation },
           after: { subscriberInformation: normalized },
-          scope: { permission: Permission.Event.Update, eventId },
           summary: 'Informações para inscritos atualizadas.',
-          metadata: { notifySubscribers },
+          metadata:
+            notifySubscribers && normalized
+              ? notificationMetadata(updatedAt.toISOString())
+              : { notifySubscribers: false },
         },
         tx,
       );
-      return event;
+      return { saved: event, changed: true };
     });
     if (notifySubscribers && normalized && saved.subscriberInformationUpdatedAt) {
       const revision = saved.subscriberInformationUpdatedAt.toISOString();
-      await this.enqueueNotification(eventId, revision);
+      // A request for an existing revision has no content edit to carry its approval.
+      await this.enqueueNotification(eventId, revision, async () => {
+        if (changed) return;
+        await this.prisma.$transaction((tx) =>
+          this.audit.record(
+            {
+              ...auditContext,
+              entityLabel: saved.name,
+              operation: AuditLogOperation.SUBMIT,
+              force: true,
+              summary: 'Aviso sobre informações do evento solicitado aos inscritos.',
+              metadata: notificationMetadata(revision),
+            },
+            tx,
+          ),
+        );
+      });
     }
     return { content: saved.subscriberInformation, updatedAt: saved.subscriberInformationUpdatedAt };
   }
 
-  private async enqueueNotification(eventId: string, revision: string): Promise<void> {
+  private async enqueueNotification(
+    eventId: string,
+    revision: string,
+    beforeEnqueue: () => Promise<void>,
+  ): Promise<void> {
     const jobId = buildBullMqJobId('event-information', eventId, revision);
     const existing = await this.queue.getJob(jobId);
     if (existing) {
@@ -182,6 +214,7 @@ export class EventSubscriberInformationResolver {
       }
       // Only this explicit request retries a retained failure. Preserve attemptsMade
       // so an exhausted job receives one attempt, not another automatic retry cycle.
+      await beforeEnqueue();
       try {
         await existing.retry('failed');
       } catch {
@@ -191,6 +224,7 @@ export class EventSubscriberInformationResolver {
       }
       return;
     }
+    await beforeEnqueue();
     await this.queue.add(
       'notify',
       { eventId, revision },

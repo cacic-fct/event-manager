@@ -1,3 +1,4 @@
+import { notificationAudit } from '../notifications/notification-audit';
 import { BadRequestException, ConflictException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AuditLogEntityType,
@@ -203,6 +204,7 @@ export class TicketTransferService {
             actorUserId: userId,
           },
         });
+        const notifyHolder = transfer.senderUserId && transfer.senderUserId !== userId;
         await this.writeTransferAudit(
           tx,
           transfer,
@@ -210,6 +212,9 @@ export class TicketTransferService {
           'Solicitação de transferência cancelada.',
           { senderStatus: TicketTransferSenderStatus.CANCELED },
           userId,
+          notifyHolder
+            ? [TicketNotificationType.SENDER_CANCELED, TicketNotificationType.SENDER_ADMIN_CANCELED]
+            : [TicketNotificationType.SENDER_CANCELED],
         );
         await this.enqueueNotification(
           tx,
@@ -218,7 +223,7 @@ export class TicketTransferService {
           userId,
           this.firstName(transfer.sender?.name),
         );
-        if (transfer.senderUserId && transfer.senderUserId !== userId) {
+        if (notifyHolder && transfer.senderUserId) {
           await this.enqueueNotification(
             tx,
             transfer,
@@ -439,6 +444,7 @@ export class TicketTransferService {
     summary: string,
     afterOverrides: Prisma.InputJsonObject = {},
     actorUserId?: string | null,
+    notificationTypes: TicketNotificationType[] = [],
   ): Promise<void> {
     const event = transfer.event;
     const before = {
@@ -460,6 +466,9 @@ export class TicketTransferService {
       majorEventId: event.majorEventId ?? event.eventGroup?.majorEventId,
       ...(isCreation ? {} : { before }),
       after: { ...before, ...afterOverrides },
+      metadata: notificationTypes.length
+        ? { ...notificationAudit('ticketTransfer', 'TRANSFER_PARTICIPANTS'), notificationTypes }
+        : undefined,
     });
   }
 
@@ -675,25 +684,24 @@ export class TicketTransferService {
             reason: normalizedReason,
           },
         });
+        const recipientNotice =
+          classification.status === TicketTransferRecipientStatus.PENDING
+            ? TicketNotificationType.RECIPIENT_REQUESTED
+            : TicketNotificationType.RECIPIENT_INELIGIBLE;
         await this.writeTransferAudit(
           tx,
           transfer,
           AuditLogOperation.START,
           'Administração iniciou uma transferência de bilhete.',
-          {
-            reason: normalizedReason,
-          },
+          { reason: normalizedReason },
+          adminUserId,
+          [
+            ...(classification.notifyRecipient ? [recipientNotice] : []),
+            ...(sender.userId ? [TicketNotificationType.SENDER_ADMIN_STARTED] : []),
+          ],
         );
         if (classification.notifyRecipient) {
-          await this.enqueueNotification(
-            tx,
-            transfer,
-            classification.status === TicketTransferRecipientStatus.PENDING
-              ? TicketNotificationType.RECIPIENT_REQUESTED
-              : TicketNotificationType.RECIPIENT_INELIGIBLE,
-            recipient.userId,
-            this.firstName(sender.name),
-          );
+          await this.enqueueNotification(tx, transfer, recipientNotice, recipient.userId, this.firstName(sender.name));
         }
         if (sender.userId) {
           await this.enqueueNotification(

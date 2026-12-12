@@ -266,6 +266,41 @@ describe('AuditLogService', () => {
     },
   );
 
+  it.each([true, false])(
+    'preserves notification approval across adjacent edits (first edit notified: %s)',
+    async (first) => {
+      const metadata = { notification: { workflow: 'event-subscriber-information', decision: 'REQUESTED' } };
+      prisma.auditLogEntry.findFirst.mockResolvedValue(
+        createAuditEntry({
+          entityType: AuditLogEntityType.EVENT,
+          entityId: 'event-1',
+          operation: AuditLogOperation.UPDATE,
+          actorId: 'admin-1',
+          actorName: 'Admin',
+          permission: Permission.Event.Update,
+          eventId: 'event-1',
+          lastRecordedAt: new Date(),
+          before: { subscriberInformation: 'A' },
+          after: { subscriberInformation: 'B' },
+          changedFields: ['subscriberInformation'],
+          metadata: first ? metadata : null,
+        }),
+      );
+      await service.record({
+        entityType: AuditLogEntityType.EVENT,
+        entityId: 'event-1',
+        operation: AuditLogOperation.UPDATE,
+        actor: { id: 'admin-1', name: 'Admin', type: AuditLogActorType.USER },
+        before: { subscriberInformation: 'B' },
+        after: { subscriberInformation: 'C' },
+        scope: { permission: Permission.Event.Update, eventId: 'event-1' },
+        metadata: first ? undefined : metadata,
+      });
+      expect(prisma.auditLogEntry.update).not.toHaveBeenCalled();
+      expect(prisma.auditLogEntry.create).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('keeps structured location edits separate from legacy combined snapshots', async () => {
     prisma.auditLogEntry.findFirst.mockResolvedValue(
       createAuditEntry({

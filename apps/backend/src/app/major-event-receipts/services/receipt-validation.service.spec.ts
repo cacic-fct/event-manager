@@ -17,6 +17,7 @@ describe('ReceiptValidationService', () => {
   const dashboardInsights = {
     invalidateCachedInsights: jest.fn(),
   };
+  const auditLog = { record: jest.fn() };
   const queue = {
     getSubscriptionQueueItem: jest.fn(),
     notifySubscriptionChanged: jest.fn(),
@@ -42,6 +43,7 @@ describe('ReceiptValidationService', () => {
       dashboardInsights as never,
       queue as never,
       sync as never,
+      auditLog as never,
     );
   });
 
@@ -129,6 +131,20 @@ describe('ReceiptValidationService', () => {
       'admin-1',
     );
     expect(sync.refreshSportsParticipantPayment).toHaveBeenCalledWith(tx, 'subscription-1');
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: user,
+        operation: 'APPROVE',
+        metadata: {
+          notification: {
+            workflow: 'major-event-subscription-status-changed',
+            audience: 'SUBSCRIBER',
+            decision: 'REQUESTED',
+          },
+        },
+      }),
+      tx,
+    );
     expect(queue.notifySubscriptionChanged).toHaveBeenCalledWith(
       SubscriptionStatus.RECEIPT_UNDER_REVIEW,
       'subscription-1',

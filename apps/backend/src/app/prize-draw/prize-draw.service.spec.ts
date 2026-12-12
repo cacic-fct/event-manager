@@ -445,6 +445,7 @@ describe('PrizeDrawService', () => {
           metadata: expect.objectContaining({
             resourceType: 'PRIZE_DRAW',
             action: 'spin',
+            notification: { workflow: 'prize-draw-winner', audience: 'WINNER', decision: 'REQUESTED' },
             spinId: 'spin-2',
             personId: 'person-2',
           }),

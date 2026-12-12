@@ -58,7 +58,32 @@
                 @if (item.fields.length > 1) {
                   <h4>{{ fieldLabel(field.key) }}</h4>
                 }
-                <app-review-text-comparison [before]="field.before" [after]="field.after" afterLabel="Publicado" />
+                @if (field.key === 'photo') {
+                  <dl class="comparison">
+                    <div>
+                      <dt>Antes</dt>
+                      <dd>
+                        @if (field.before) {
+                          <app-review-photo [value]="field.before" [alt]="'Foto anterior de ' + group.targetName" />
+                        } @else {
+                          Sem foto
+                        }
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Publicado</dt>
+                      <dd>
+                        @if (field.after) {
+                          <app-review-photo [value]="field.after" [alt]="'Foto publicada de ' + group.targetName" />
+                        } @else {
+                          Sem foto
+                        }
+                      </dd>
+                    </div>
+                  </dl>
+                } @else {
+                  <app-review-text-comparison [before]="field.before" [after]="field.after" afterLabel="Publicado" />
+                }
               }
               @if (!group.isProfile) {
                 <dl class="comparison">

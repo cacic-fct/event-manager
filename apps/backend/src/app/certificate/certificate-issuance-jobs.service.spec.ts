@@ -190,6 +190,13 @@ describe('CertificateIssuanceJobsService', () => {
       'COMPLETED',
       'CANCELLED',
     ]);
+    expect(audit.record.mock.calls[0][0]).toMatchObject({
+      actor: { id: 'admin' },
+      metadata: {
+        notification: { workflow: 'certificate-available', audience: 'CERTIFICATE_HOLDERS', decision: 'REQUESTED' },
+      },
+    });
+    expect(audit.record.mock.calls[3][0].metadata).not.toHaveProperty('notification');
     expect(audit.record.mock.calls[3][0].actor.id).toBe('cancelling-admin');
   });
 

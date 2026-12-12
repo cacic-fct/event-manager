@@ -1,3 +1,4 @@
+import { notificationAudit } from '../notifications/notification-audit';
 import { ensureWorkspaceTierSubscriptionPolicy } from './tier-subscription-policy';
 import { TicketSubscriptionSyncService } from './ticket-subscription-sync.service';
 import { BadRequestException, Optional, NotFoundException, UnauthorizedException } from '@nestjs/common';
@@ -740,6 +741,10 @@ export class EventSubscriptionsResolver {
           after: buildMajorEventSubscriptionAuditSnapshot(result, effectiveSelectedEventIds),
           scope: { permission: Permission.Subscription.Update, majorEventId: result.majorEventId },
           summary: 'Inscrição em grande evento atualizada.',
+          metadata:
+            existing.subscriptionStatus !== result.subscriptionStatus
+              ? notificationAudit('majorEventSubscriptionStatusChanged', 'SUBSCRIBER')
+              : undefined,
         },
         tx,
       );

@@ -1,3 +1,4 @@
+import { notificationAudit } from '../notifications/notification-audit';
 import { Permission } from '@cacic-fct/shared-permissions';
 import { AuditLogEntityType, AuditLogOperation } from '@prisma/client';
 import { isDeepStrictEqual } from 'node:util';
@@ -14,6 +15,7 @@ export function eventFormAuditRecord(
 ): AuditRecordOptions {
   return {
     entityType: AuditLogEntityType.EVENT_FORM,
+    metadata: actor && after ? formNotificationMetadata(before, after) : undefined,
     entityId: form.id,
     entityLabel: form.name,
     operation,
@@ -25,6 +27,40 @@ export function eventFormAuditRecord(
       permission: eventFormPermissionForOperation(operation),
       ...eventFormAuditScope(form),
     },
+  };
+}
+
+function formNotificationMetadata(before: EventFormRecord | null, after: EventFormRecord) {
+  if (after.deletedAt) return undefined;
+  const publicationChanged =
+    before?.publicationState !== after.publicationState ||
+    before?.scheduledPublishAt?.getTime() !== after.scheduledPublishAt?.getTime() ||
+    before?.publishedAt?.getTime() !== after.publishedAt?.getTime();
+  const publishing = publicationChanged && ['PUBLISHED', 'SCHEDULED'].includes(after.publicationState);
+  const previousLinks = new Map(before?.links.map((link) => [link.id, link]));
+  const targets = after.links.filter((link) => {
+    if (!link.notifyOnPublish || link.lastNotifiedAt) return false;
+    const previous = previousLinks.get(link.id);
+    return (
+      publishing ||
+      !previous?.notifyOnPublish ||
+      previous.lastNotifiedAt ||
+      previous.eventId !== link.eventId ||
+      previous.majorEventId !== link.majorEventId ||
+      !isDeepStrictEqual(previous.audiences, link.audiences)
+    );
+  });
+  if (!targets.length) return undefined;
+
+  const decision = after.publicationState === 'PUBLISHED' ? 'REQUESTED' : 'CONFIGURED';
+  return {
+    ...notificationAudit('eventFormAvailable', 'ELIGIBLE_PEOPLE', decision),
+    targets: targets.map(({ id, audiences, eventId, majorEventId }) => ({
+      linkId: id,
+      audiences,
+      eventId,
+      majorEventId,
+    })),
   };
 }
 

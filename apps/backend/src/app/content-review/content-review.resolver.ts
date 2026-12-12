@@ -31,11 +31,9 @@ import {
   publishMaterials,
   validateApprovedMaterials,
 } from './material-review';
-import { canReviewContent } from './review-permissions';
+import { canReviewContent, MATERIAL_PERMISSIONS, PROFILE_PERMISSIONS } from './review-permissions';
 
 const PAGE_SIZE = 20;
-const PROFILE_PERMISSIONS = [Permission.LecturerProfile.Review, Permission.Person.Update] as const;
-const MATERIAL_PERMISSIONS = [Permission.EventMaterials.Review, Permission.Event.Update] as const;
 
 type ReviewAction = {
   review: ContentReview;

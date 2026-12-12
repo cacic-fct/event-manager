@@ -20,6 +20,7 @@ import { auditTime, firstValueFrom, map } from 'rxjs';
 import { ConfirmationDialogComponent } from '../app-shell/dialogs/confirmation-dialog.component';
 import { ReviewTextComparisonComponent } from '../shared/review-queue/review-text-comparison.component';
 import { ReviewQueuePaginationComponent } from '../shared/review-queue/review-queue-pagination.component';
+import { ReviewPhotoComponent } from './review-photo.component';
 import { RealtimeApiService } from '../graphql/realtime-api.service';
 import {
   ContentReviewsApi,
@@ -48,6 +49,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
     MatProgressBarModule,
     NgTemplateOutlet,
     RouterLink,
+    ReviewPhotoComponent,
     ReviewTextComparisonComponent,
     ReviewQueuePaginationComponent,
   ],

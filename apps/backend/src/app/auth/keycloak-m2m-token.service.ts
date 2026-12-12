@@ -112,7 +112,7 @@ export class KeycloakM2mTokenService {
     }
   }
 
-  private get realmUrl(): string {
+  get realmUrl(): string {
     const fallbackRealmUrl =
       process.env.NODE_ENV === 'production' ? DEFAULT_KEYCLOAK_REALM_URL : DEFAULT_KEYCLOAK_DEV_REALM_URL;
 

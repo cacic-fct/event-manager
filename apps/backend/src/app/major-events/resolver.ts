@@ -51,6 +51,7 @@ import {
   AUDIENCE_AUDIT_SELECT,
   applyAudienceSettings,
   assertAudienceCloneAllowed,
+  invitationAuditMetadata,
   withAudienceAudit,
   withoutAudienceInput,
   type AudienceChange,
@@ -369,6 +370,7 @@ export class MajorEventsResolver {
           entityLabel: created.name,
           operation: AuditLogOperation.CREATE,
           actor: this.getUser(context),
+          metadata: invitationAuditMetadata(audienceChange),
           after: eventContentAuditSnapshot(withAudienceAudit(created, audienceChange)),
           scope: { permission: Permission.MajorEvent.Create, majorEventId: created.id },
           summary: 'Grande evento criado.',
@@ -504,6 +506,7 @@ export class MajorEventsResolver {
           before: eventContentAuditSnapshot(
             withAudienceAudit(omitPublicationAuditFields(majorEvent), audienceChange, true),
           ),
+          metadata: invitationAuditMetadata(audienceChange),
           after: eventContentAuditSnapshot(withAudienceAudit(omitPublicationAuditFields(updated), audienceChange)),
           scope: { permission: Permission.MajorEvent.Update, majorEventId: updated.id },
           summary: 'Grande evento atualizado.',

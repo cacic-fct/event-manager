@@ -26,6 +26,7 @@ import { syncEventGroupMajorEvent } from './event-group-major-event';
 import { AudienceInvitationService } from '../audiences/audience-invitation.service';
 import {
   applyAudienceSettings,
+  invitationAuditMetadata,
   withAudienceAudit,
   withoutAudienceInput,
   type AudienceChange,
@@ -492,6 +493,7 @@ export class EventDraftsService {
           summary: `Rascunho "${draft.name}" aplicado à publicação.`,
           metadata: {
             draftId: draft.id,
+            ...invitationAuditMetadata(audienceChange),
             draftName: draft.name,
             draftUpdatedAt: draft.updatedAt.toISOString(),
           },

@@ -1,3 +1,4 @@
+import { notificationAudit } from '../notifications/notification-audit';
 import { resolvePagination } from '../common/pagination';
 import { randomInt } from 'node:crypto';
 import {
@@ -218,6 +219,10 @@ export class PrizeDrawService {
         permission: existing ? Permission.PrizeDraw.Update : Permission.PrizeDraw.Create,
         summary: existing ? 'Configuração do sorteio atualizada.' : 'Sorteio criado.',
         before,
+        metadata:
+          saved.notifyWinner && !before?.['notifyWinner']
+            ? notificationAudit('prizeDrawWinner', 'WINNER', 'CONFIGURED')
+            : undefined,
         after: {
           ...this.drawAuditConfiguration(saved),
           plannedSpinCount: input.plannedSpins.length,
@@ -403,6 +408,7 @@ export class PrizeDrawService {
           before: { activeSpinCount: activeSpins.length },
           after: { activeSpinCount: activeSpins.length + 1 },
           metadata: {
+            ...(notificationTransactionId ? notificationAudit('prizeDrawWinner', 'WINNER') : {}),
             spinId: spin.id,
             personId: winner.personId,
             sequence,
@@ -462,7 +468,14 @@ export class PrizeDrawService {
           summary: 'Último giro do sorteio desfeito.',
           before: { undoneAt: spin.undoneAt },
           after: { undoneAt: now },
-          metadata: { spinId: spin.id, personId: spin.winnerPersonId, sequence: spin.sequence },
+          metadata: {
+            spinId: spin.id,
+            personId: spin.winnerPersonId,
+            sequence: spin.sequence,
+            ...(spin.notificationStatus === 'SENT' && spin.notificationTransactionId && spin.winnerPersonId
+              ? notificationAudit('prizeDrawUndone', 'WINNER')
+              : {}),
+          },
         });
         return { spin: updatedSpin, revision: draw.revision };
       },

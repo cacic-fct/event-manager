@@ -158,6 +158,7 @@ export class AuditLogService {
       squashWindowMs > 0 &&
       options.operation === AuditLogOperation.UPDATE &&
       options.entityType !== AuditLogEntityType.SYSTEM &&
+      !options.metadata?.notification &&
       !isPublicationLifecycleMetadata(options.metadata);
 
     if (canSquash) {
@@ -537,6 +538,7 @@ export class AuditLogService {
     return (
       !isPublicationLifecycleEntry(entry) &&
       !isBatchAuditEntry(entry.metadata) &&
+      !readAuditMetadata(entry.metadata)?.notification &&
       !isMcpAuditMetadata(entry.metadata) &&
       !isMcpAuditMetadata(options.metadata) &&
       !legacyEventLocationBefore(entry) &&
