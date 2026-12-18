@@ -42,7 +42,8 @@
 
       <details #fallback (toggle)="fallbackOpen.set(fallback.open)">
         <summary>
-          {{ setup.value().oauth ? 'Meu assistente não consegue entrar pelo CACiC' : 'Acessar com chave temporária' }}
+          {{ setup.value().oauth ? 'Meu assistente não consegue entrar pelo CACiC SSO' : 'Acessar com chave temporária'
+          }}
         </summary>
         @if (fallbackOpen()) { @if (!auth.initialized()) {
         <p role="status">Verificando sua conta…</p>

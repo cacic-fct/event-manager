@@ -8,7 +8,9 @@
     "e2e": {
       "outputs": ["{workspaceRoot}/coverage/{e2eProjectRoot}", "{workspaceRoot}/coverage/backend-e2e"],
       "options": {
-        "env": { "NODE_OPTIONS": "--experimental-vm-modules" },
+        "env": {
+          "NODE_OPTIONS": "--experimental-vm-modules"
+        },
         "passWithNoTests": true
       }
     },
@@ -26,6 +28,14 @@
       "options": {
         "command": "node tools/run-backend-keycloak-e2e.mjs --real-infra",
         "forwardAllArgs": true
+      }
+    },
+    "test": {
+      "options": {
+        "env": {
+          "...": true,
+          "NODE_OPTIONS": "--experimental-vm-modules"
+        }
       }
     }
   }

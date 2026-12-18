@@ -180,7 +180,7 @@ export const SignedOut: Story = {
 export const CreateAndRevoke: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByText('Meu assistente não consegue entrar pelo CACiC'));
+    await userEvent.click(await canvas.findByText('Meu assistente não consegue entrar pelo CACiC SSO'));
     await userEvent.click(await canvas.findByRole('button', { name: 'Criar chave de acesso' }));
     await expect(await canvas.findByRole('textbox', { name: 'Chave de acesso' })).toHaveValue(sampleKey);
     await userEvent.click(canvas.getByRole('button', { name: 'Desativar chave' }));
