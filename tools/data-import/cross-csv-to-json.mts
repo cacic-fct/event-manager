@@ -230,7 +230,7 @@ export async function readPeopleLookup(peopleCsvPath: string): Promise<PeopleLoo
     parsed = await readCsvFile(peopleCsvPath);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      throw new Error(`People CSV not found: ${peopleCsvPath}`);
+      throw new Error(`People CSV not found: ${peopleCsvPath}`, { cause: error });
     }
     throw error;
   }

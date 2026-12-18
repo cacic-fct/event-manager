@@ -16,7 +16,7 @@
       "!{projectRoot}/.storybook/**/*",
       "!{projectRoot}/tsconfig.storybook.json"
     ],
-    "sharedGlobals": []
+    "sharedGlobals": ["{workspaceRoot}/tsconfig.base.json"]
   },
   "targetDefaults": {
     "@angular/build:application": {
@@ -92,8 +92,5 @@
       "unitTestRunner": "none"
     }
   },
-  "neverConnectToCloud": true,
-  "affected": {
-    "legacy": true
-  }
+  "neverConnectToCloud": true
 }

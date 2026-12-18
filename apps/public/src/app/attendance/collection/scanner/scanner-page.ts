@@ -312,7 +312,7 @@ export class AttendanceScanner implements OnInit {
       const message = error instanceof Error ? error.message : "Browser didn't provide location.";
       this.hasPreciseLocation.set(false);
       this.locationStatus.set(message);
-      throw new Error(message);
+      throw new Error(message, { cause: error });
     }
   }
 

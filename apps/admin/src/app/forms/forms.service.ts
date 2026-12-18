@@ -1528,8 +1528,7 @@ export class FormsService {
       return;
     }
 
-    let stream: Subscription | null = null;
-    stream = watchReplayableEventSourcePing(
+    const stream = watchReplayableEventSourcePing(
       `/api/event-forms/${encodeURIComponent(formId)}/results/events`,
       'Não foi possível acompanhar os resultados em tempo real.',
     )

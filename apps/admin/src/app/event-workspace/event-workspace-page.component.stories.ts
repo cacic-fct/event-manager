@@ -262,7 +262,7 @@ const handlers = [
     const query = String(variables['query'] ?? '')
       .trim()
       .toLocaleLowerCase('pt-BR');
-    let nodes = [] as (typeof contextNodes)[keyof typeof contextNodes][];
+    let nodes: (typeof contextNodes)[keyof typeof contextNodes][];
     let nextCursor: string | null = null;
     if (query) {
       nodes = [

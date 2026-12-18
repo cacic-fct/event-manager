@@ -18,7 +18,7 @@ import { audiencePrismaExtension } from '../audiences/audience-prisma.extension'
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
     const adapter = new PrismaPg({
-      connectionString: process.env.DATABASE_URL!,
+      connectionString: process.env.DATABASE_URL,
       // Recycle busy pool connections so their PostgreSQL backends release retained heap memory.
       maxLifetimeSeconds: 300,
     });

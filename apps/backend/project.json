@@ -7,6 +7,11 @@
   "targets": {
     "build": {
       "outputs": ["{workspaceRoot}/dist/apps/backend"],
+      "inputs": [
+        "...",
+        "{workspaceRoot}/certificate-templates/**/*",
+        "{workspaceRoot}/tools/generate-audience-relations.mjs"
+      ],
       "executor": "nx:run-commands",
       "options": {
         "command": "webpack-cli build",
@@ -61,7 +66,7 @@
     },
     "test": {
       "inputs": [
-        "default",
+        "...",
         "^default",
         "{workspaceRoot}/tools/generate-audience-relations.mjs",
         "{workspaceRoot}/tools/generate-audience-relations.test.mjs"

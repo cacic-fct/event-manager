@@ -149,7 +149,7 @@ export class CacicTrustedTypesService {
       if (!isDuplicateTrustedTypesPolicyError(error)) {
         this.initialized = false;
         const detail = error instanceof Error ? ` ${error.message}` : '';
-        throw new Error(`Could not initialize the CACiC Trusted Types policies.${detail}`);
+        throw new Error(`Could not initialize the CACiC Trusted Types policies.${detail}`, { cause: error });
       }
     }
 
@@ -168,7 +168,7 @@ export class CacicTrustedTypesService {
 
       this.initialized = false;
       const detail = error instanceof Error ? ` ${error.message}` : '';
-      throw new Error(`Could not initialize the CACiC Trusted Types policies.${detail}`);
+      throw new Error(`Could not initialize the CACiC Trusted Types policies.${detail}`, { cause: error });
     }
   }
 }

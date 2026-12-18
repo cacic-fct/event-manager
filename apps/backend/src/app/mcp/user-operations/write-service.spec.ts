@@ -94,7 +94,7 @@ function harness() {
       return input;
     },
     snapshot: jest.fn(
-      async (_field?: string, _args?: unknown, _user?: unknown, _verifyFile = true): Promise<unknown> => current,
+      async (_field?: string, _args?: unknown, _user?: unknown, _verifyFile?: boolean): Promise<unknown> => current,
     ),
     execute: jest.fn(
       async (

@@ -8,11 +8,12 @@
   "targets": {
     "build": {
       "executor": "nx:run-commands",
-      "dependsOn": [
-        {
-          "target": "build-application",
-          "params": "forward"
-        }
+      "dependsOn": ["build-application"],
+      "inputs": [
+        "production",
+        "^production",
+        { "dependentTasksOutputFiles": "**/*" },
+        { "externalDependencies": ["esbuild", "workbox-build"] }
       ],
       "outputs": ["{workspaceRoot}/dist/apps/public"],
       "defaultConfiguration": "production",

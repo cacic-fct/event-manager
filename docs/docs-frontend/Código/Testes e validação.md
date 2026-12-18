@@ -19,6 +19,10 @@ bunx nx test backend
 bunx nx build backend
 ```
 
+Use `bunx nx affected -t lint test build --base=origin/main` para validar os alvos cujas entradas mudaram.
+Na publicação, o CD verifica os alvos `build` desde a última tag. Se algum aplicativo precisar de uma nova imagem,
+o CD publica as imagens de `admin`, `backend` e `public` juntas.
+
 Após alterações no Prisma, não deixe de rodar:
 
 ```bash

@@ -489,7 +489,7 @@ export function resolveEventNames(
 
     const [baseKey, partNumber] = computeBaseKey(eventName);
     const baseMatches = eventsByBaseKey.get(baseKey) ?? [];
-    let candidateMatches: EventRow[] = [];
+    let candidateMatches: EventRow[];
     if (partNumber != null) {
       candidateMatches = baseMatches.filter((row) => row.partNumber === partNumber);
       if (candidateMatches.length === 0) {

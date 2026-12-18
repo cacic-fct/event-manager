@@ -41,7 +41,7 @@ export const DEFAULT_DRAFT_EVENT_NAME = 'Evento sem título';
 export const DEFAULT_DRAFT_EVENT_EMOJI = '❔';
 
 export function createOnlineAttendanceCode(): string {
-  let code = '';
+  let code: string;
   do {
     code = Array.from(
       { length: 4 },

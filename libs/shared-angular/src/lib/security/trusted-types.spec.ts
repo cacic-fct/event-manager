@@ -212,15 +212,24 @@ describe('CacicTrustedTypesService', () => {
     expect(() => rules.createScriptURL('https://example.com/worker.js')).toThrow('Worker blob URL is not approved');
   });
 
-  it('keeps contextual errors for failures other than duplicate policies', () => {
-    const createPolicy = vi.fn(() => {
-      throw new Error('mock failure');
+  it.each(['cacic#external-script', 'default'])('keeps the cause when creating %s fails', (policyName) => {
+    const cause = new Error('mock failure');
+    const createPolicy = vi.fn((name: string) => {
+      if (name === policyName) {
+        throw cause;
+      }
+      return { createScriptURL: (value: string) => value };
     });
     vi.stubGlobal('trustedTypes', { createPolicy });
 
     const service = createService('browser');
 
-    expect(() => service.initialize()).toThrow('Could not initialize the CACiC Trusted Types policies. mock failure');
+    expect(() => service.initialize()).toThrow(
+      expect.objectContaining({
+        message: 'Could not initialize the CACiC Trusted Types policies. mock failure',
+        cause,
+      }),
+    );
   });
 
   function createService(platformId: string): CacicTrustedTypesService {

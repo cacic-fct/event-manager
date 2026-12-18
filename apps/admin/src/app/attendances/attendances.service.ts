@@ -259,7 +259,7 @@ export class AttendancesService {
 
     const identifierType = this.attendanceForm.controls.identifierType.value;
     const identifierValue = this.attendanceForm.controls.identifier.value;
-    let people: Person[] = [];
+    let people: Person[];
     if (identifierType === 'query') {
       const searches = buildPeopleCandidateLookupFilters(identifierValue, 10).map((filters) =>
         firstValueFrom(this.peopleApi.listPeopleSummaries(filters)),
@@ -947,8 +947,7 @@ export class AttendancesService {
       return;
     }
 
-    let stream: Subscription | null = null;
-    stream = this.api
+    const stream = this.api
       .watchEventAttendanceScannerFeed(eventId)
       .pipe(auditTime(ATTENDANCE_LIVE_REFRESH_INTERVAL_MS))
       .subscribe({

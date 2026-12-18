@@ -447,6 +447,7 @@ export class AdminOperationsPageComponent {
         const detail = mcpErrorMessage(error, 'A execução não foi confirmada.');
         throw new Error(
           `${applied} ${applied === 1 ? 'operação aplicada' : 'operações aplicadas'}. ${detail} A execução das demais operações foi interrompida. Confira a fila e o histórico.`,
+          { cause: error },
         );
       } finally {
         this.previews.set({});

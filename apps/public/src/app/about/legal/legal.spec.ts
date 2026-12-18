@@ -40,7 +40,7 @@ describe('Licenses', () => {
     try {
       const req = httpTesting.expectOne('/app/3rdpartylicenses.txt');
       req.flush('License text here');
-    } catch (_e) {
+    } catch {
       // Licenses request may not be made depending on component state
     }
   });
@@ -48,7 +48,7 @@ describe('Licenses', () => {
   afterEach(() => {
     try {
       httpTesting.verify();
-    } catch (_e) {
+    } catch {
       // Ignore verification errors if no requests were made
     }
   });

@@ -68,7 +68,7 @@ export function parseEnvFile(envPath: string): Record<string, string> {
     content = readFileSync(envPath, 'utf8');
   } catch (error) {
     if (isNodeError(error) && error.code === 'ENOENT') {
-      throw new Error(`.env file not found: ${envPath}`);
+      throw new Error(`.env file not found: ${envPath}`, { cause: error });
     }
     throw error;
   }

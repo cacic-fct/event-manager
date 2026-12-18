@@ -8,12 +8,13 @@ import {
   PayloadTooLargeException,
   Post,
   Req,
+  Res,
   UnsupportedMediaTypeException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiHeader, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { PUBLIC_CERTIFICATE_PDF_MAX_BYTES } from '@cacic-fct/event-manager-public-contracts';
-import express, { type Request } from 'express';
+import express, { type Request, type Response } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
 import { RateLimit } from '../rate-limit/rate-limit.decorator';
 import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
@@ -55,7 +56,7 @@ export class CertificatePdfValidationController {
   @ApiResponse({ status: 422, description: 'The PDF body has no unique certificate ID.' })
   @ApiResponse({ status: 429, description: 'The public validation rate limit was exceeded.' })
   @ApiResponse({ status: 503, description: 'All PDF upload slots are busy or verification is unavailable.' })
-  async validatePdf(@Req() request: Request) {
+  async validatePdf(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
     if (
       !request.is('application/pdf') ||
       (request.get('Content-Encoding') ?? 'identity').toLowerCase() !== 'identity'
@@ -65,12 +66,12 @@ export class CertificatePdfValidationController {
     if (Number(request.get('Content-Length')) > PUBLIC_CERTIFICATE_PDF_MAX_BYTES) {
       throw new PayloadTooLargeException();
     }
-    return this.verifier.verifyPdf(request, () => this.readPdf(request), request.get('X-Turnstile-Token'));
+    return this.verifier.verifyPdf(request, () => this.readPdf(request, response), request.get('X-Turnstile-Token'));
   }
 
-  private async readPdf(request: Request): Promise<Buffer> {
+  private async readPdf(request: Request, response: Response): Promise<Buffer> {
     await new Promise<void>((resolve, reject) => {
-      readPdfBody(request, request.res!, (error?: unknown) => {
+      readPdfBody(request, response, (error?: unknown) => {
         if (!error) {
           resolve();
         } else if (typeof error === 'object' && 'status' in error && error.status === 413) {

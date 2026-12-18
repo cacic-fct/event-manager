@@ -110,7 +110,7 @@ export class EventFormNotificationService {
         continue;
       }
 
-      let notified = false;
+      let notified: boolean;
       try {
         notified = await this.notifications.notifyEventFormAvailable({
           formId: form.id,

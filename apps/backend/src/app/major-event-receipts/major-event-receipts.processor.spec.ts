@@ -65,7 +65,6 @@ jestEsm.unstable_mockModule('./utils/receipt-pdf-processing.utils', () => ({
 const { ReceiptImageProcessingLimitError, ReceiptImageProcessingTimeoutError } = await import(
   './utils/receipt-image-processing.utils'
 );
-const { ReceiptPdfProcessingError } = await import('./utils/receipt-pdf-processing.utils');
 const { MajorEventReceiptsProcessor } = await import('./major-event-receipts.processor');
 
 beforeEach(() => {

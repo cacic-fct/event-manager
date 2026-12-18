@@ -115,6 +115,7 @@ jobs:
               AFFECTED="$(
                 bunx nx show projects \
                   --affected \
+                  --withTarget=build \
                   --type=app \
                   --base="$BASE" \
                   --head="$HEAD"

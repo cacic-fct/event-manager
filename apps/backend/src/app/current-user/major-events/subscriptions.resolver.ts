@@ -421,10 +421,6 @@ export class CurrentUserMajorEventSubscriptionsResolver {
     ensureEventRegistrationCountsAreAllowed(includesEventRegistration, input);
 
     let isRankedSubscription = majorEvent.rankedSubscriptionEnabled;
-    let allSubscriptionEvents: EventRecord[] = [];
-    let allSubscriptionEventsById = new Map<string, EventRecord>();
-    let requiredAutoSubscribeEventIds: string[] = [];
-    let selectedEvents: EventRecord[] = [];
     let selectedEventsById = new Map<string, EventRecord>();
     let selectedEventIdSet = new Set<string>();
 
@@ -454,19 +450,23 @@ export class CurrentUserMajorEventSubscriptionsResolver {
 
       const explicitSelectedEventIds = selectedEventIds;
       ensureTierAllowsEventIds(tierEventPolicy, explicitSelectedEventIds, tierPolicyEvents);
-      requiredAutoSubscribeEventIds = getTierAutomaticEventIds(
+      const requiredAutoSubscribeEventIds = getTierAutomaticEventIds(
         tierEventPolicy,
         availableSubscriptionEvents,
         tierPolicyEvents,
       );
-      allSubscriptionEvents = getTierEligibleEvents(tierEventPolicy, availableSubscriptionEvents, tierPolicyEvents);
-      allSubscriptionEventsById = new Map(allSubscriptionEvents.map((event) => [event.id, event]));
+      const allSubscriptionEvents = getTierEligibleEvents(
+        tierEventPolicy,
+        availableSubscriptionEvents,
+        tierPolicyEvents,
+      );
+      const allSubscriptionEventsById = new Map(allSubscriptionEvents.map((event) => [event.id, event]));
       selectedEventIds = this.majorEventSubscriptions.normalizeSelectedEventIds([
         ...requiredAutoSubscribeEventIds,
         ...explicitSelectedEventIds,
       ]);
       ensureTierAllowsEventIds(tierEventPolicy, selectedEventIds, availableSubscriptionEvents);
-      selectedEvents = selectedEventIds
+      const selectedEvents = selectedEventIds
         .map((eventId) => allSubscriptionEventsById.get(eventId))
         .filter((event): event is EventRecord => Boolean(event));
 
@@ -693,12 +693,8 @@ export class CurrentUserMajorEventSubscriptionsResolver {
 
       majorEvent = transactionMajorEvent;
       isRankedSubscription = transactionMajorEvent.rankedSubscriptionEnabled;
-      allSubscriptionEvents = transactionAllSubscriptionEvents;
-      allSubscriptionEventsById = transactionEventsById;
-      requiredAutoSubscribeEventIds = transactionRequiredAutoSubscribeEventIds;
       tierEventPolicy = transactionTierEventPolicy;
       selectedEventIds = transactionSelectedEventIds;
-      selectedEvents = transactionSelectedEvents;
       selectedEventsById = transactionSelectedEventsById;
       selectedEventIdSet = transactionSelectedEventIdSet;
       desiredCounts = transactionDesiredCounts;

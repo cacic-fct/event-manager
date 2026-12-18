@@ -89,7 +89,9 @@ describe('CalendarPreferences', () => {
     const feedUrl = `${scheme}://calendar.example.test:8443/api/calendar/feeds/key%2Bvalue.ics?name=A%26B&lang=pt-BR`;
     api.getSettings.mockReturnValueOnce(of(settingsFixture({ feedPath: feedUrl })));
     const { component } = await createComponent();
-    const googleUrl = new URL(component.googleCalendarUrl()!);
+    const googleCalendarUrl = component.googleCalendarUrl();
+    expect(googleCalendarUrl).toBeTruthy();
+    const googleUrl = new URL(googleCalendarUrl ?? '');
 
     expect(component.feedUrl()).toBe(feedUrl);
     expect(googleUrl.origin).toBe('https://calendar.google.com');
