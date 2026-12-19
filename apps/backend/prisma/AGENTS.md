@@ -1,9 +1,8 @@
 # Prisma and migration instructions
 
-Read the [backend guide](../AGENTS.md). The schema is split across `schema/*.prisma`; migrations live in `migrations`. The datasource/config is in `../prisma.config.ts`.
+Read the [backend guide](../AGENTS.md).
 
 - After any schema edit, run `bunx prisma generate --schema apps/backend/prisma/schema` from the repository root before lint, tests, type checking or builds.
-- `schema/base.prisma` registers the client, audience-relation and ERD generators. Change their sources, not generated `audience-relations.generated.ts` or `database-erd.md`. Audience metadata affects access filtering and relation ownership.
 - Do not run migrations without user confirmation. Do not use reset or schema-push commands as shortcuts. Migration files do not prove an environment has applied them.
 - Preserve mapped table/field names, soft-delete or archive semantics, partial indexes and existing SQL column types. UUID-shaped string IDs do not imply a PostgreSQL UUID column; inspect the schema and prior SQL before choosing a type.
 - Create a new migration rather than modifying a migration already applied to an environment. Review foreign keys, nullable transitions, defaults, existing rows and data backfills together.

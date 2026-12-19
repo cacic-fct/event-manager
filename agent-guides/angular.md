@@ -4,15 +4,11 @@ Read this guide for both apps and Angular libraries. App-specific behavior belon
 
 ## Components, state and forms
 
-- Use standalone components. Do not write `standalone: true` or explicitly set `ChangeDetectionStrategy.OnPush`; these are defaults in the project's Angular version.
-- Keep components small and focused. Prefer inline templates for small components; external template/style paths are relative to the component TS file.
-- Use `input()` and `output()`. For two-way state, prefer `model()` and `[(prop)]` over a manually paired input/output.
-- Use signals for local state, `computed()` for derivations and `linkedSignal()` when derived state must stay synchronized with its sources. Use `set`/`update`, not `mutate`; keep transformations pure.
+- Keep components small and focused. Prefer inline templates for small components.
+- Prefer `model()` for two-way state.
+- Use signals for local state, `computed()` for derivations and `linkedSignal()` when derived state must stay synchronized with its sources. Keep transformations pure.
 - Prefer stable Signal Forms (`@angular/forms/signals`) for new forms. Otherwise use reactive forms rather than template-driven forms.
-- Keep templates simple. Use `@if`, `@for`, `@switch`, class/style bindings and the async pipe where appropriate; do not use `*ngIf`, `*ngFor`, `*ngSwitch`, `ngClass` or `ngStyle`.
-- Put host bindings/listeners in the decorator's `host` object, not `@HostBinding`/`@HostListener`. Do not assume globals such as `new Date()` exist in templates.
 - Use `NgOptimizedImage` for static images; it does not support inline base64 images.
-- Use `inject()` rather than constructor injection. New singleton services should use Angular's `@Service()` convention; keep services focused and root-scoped.
 - Lazy-load feature routes. Reuse public library entry points and existing UI/API helpers.
 
 ## Material, accessibility and copy
@@ -20,7 +16,6 @@ Read this guide for both apps and Angular libraries. App-specific behavior belon
 - Use the existing Angular Material components and default styles. Avoid custom themes; support both light and dark modes.
 - Meet WCAG AA, pass applicable Axe checks, preserve visible keyboard focus and return focus after dialogs/actions. Automated checks do not substitute for keyboard and assistive-technology checks.
 - Keep accessible names consistent with visible text; put supplementary metadata in descriptions rather than repeating it in the name.
-- UI copy is Brazilian Portuguese. Avoid `·`; use natural punctuation or line breaks. The content-review summary separator is ` - `.
 - Cover narrow viewports, zoom, long text, absent permission, frozen resources and loading/error/empty states when relevant.
 
 ## SSR and deployment constraints

@@ -77,6 +77,9 @@ jobs:
           rm -f ~/.npmrc
           rm -f ~/.bunfig.toml
 
+      - name: Check committed Prisma audience metadata
+        run: node --test tools/generate-audience-relations.test.mjs
+
       - name: Generate Prisma client
         run: bunx prisma generate --schema apps/backend/prisma/schema
 
@@ -687,6 +690,9 @@ jobs:
         with:
           name: untrusted-pr-node-modules
           path: .
+
+      - name: Check committed Prisma audience metadata
+        run: node --test tools/generate-audience-relations.test.mjs
 
       - name: Generate Prisma client
         run: bunx prisma generate --schema apps/backend/prisma/schema

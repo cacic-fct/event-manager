@@ -22,7 +22,6 @@ import { ToolbarItem } from './layout';
 
 @Component({
   selector: 'app-bottom-toolbar',
-  standalone: true,
   imports: [
     RouterLink,
     RouterLinkActive,

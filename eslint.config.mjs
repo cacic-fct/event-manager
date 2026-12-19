@@ -54,3 +54,37 @@ export default [
     rules: {},
   },
 ];
+
+export const angularConfig = [
+  ...nx.configs['flat/angular'],
+  ...nx.configs['flat/angular-template'],
+  {
+    files: ['**/*.ts'],
+    rules: {
+      '@angular-eslint/prefer-host-metadata-property': 'error',
+      '@angular-eslint/prefer-output-emitter-ref': 'error',
+      '@angular-eslint/prefer-service-decorator': 'error',
+      '@angular-eslint/prefer-signals': ['error', { preferReadonlySignalProperties: false, preferQuerySignals: false }],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Decorator CallExpression[callee.name=/^(Component|Directive|Pipe)$/] > ObjectExpression.arguments > Property[key.name="standalone"][value.value=true]',
+          message: 'Omit standalone: true. Angular uses standalone declarations by default.',
+        },
+        {
+          selector:
+            'Decorator CallExpression[callee.name="Component"] > ObjectExpression.arguments > Property[key.name="changeDetection"][value.object.name="ChangeDetectionStrategy"][value.property.name="OnPush"]',
+          message: 'Omit changeDetection: ChangeDetectionStrategy.OnPush. Angular uses OnPush by default.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['**/*.html'],
+    rules: {
+      '@angular-eslint/template/prefer-class-binding': 'error',
+      '@angular-eslint/template/prefer-style-binding': 'error',
+    },
+  },
+];

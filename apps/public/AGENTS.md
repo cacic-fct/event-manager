@@ -5,7 +5,6 @@ The root [AGENTS.md](../../AGENTS.md) applies here. Read [Angular conventions](.
 - Client routes live in `src/app/app.routes.ts`; evaluate render mode in `src/app/app.routes.server.ts` when adding or changing browser-dependent pages.
 - Authentication, browser connectivity, IndexedDB and realtime invalidation can become ready at different times. Use reactive state and guard browser APIs during SSR.
 - For “Minhas participações”, read the [attendance guide](src/app/profile/attendance/README.md) before changing loading, caching, offline data or certificate actions.
-- Workbox is built separately after the Angular production build. Read the [worker guide](workbox/README.md) before changing cache or update behavior; `public:build-application` alone does not verify the final worker.
 - Notifications use the [shared inbox](../../libs/shared-notifications-angular/README.md). Keep content clear of the bottom toolbar using the existing `--app-bottom-toolbar-height` layout convention.
 - Lecturer self-edits and material edits have different publication rules: see the [review guide](../backend/src/app/content-review/README.md). Frozen material editors keep saved links accessible while blocking edits.
 - Browser analytics consent comes from Account Manager. Reuse the existing privacy/analytics services and the allowlisted contracts in [shared analytics](../../libs/shared-analytics/README.md).

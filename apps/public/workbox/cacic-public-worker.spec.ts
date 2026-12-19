@@ -392,6 +392,28 @@ describe('cacic-public-worker', () => {
     await expect(update.reportPrecacheProgress(install)).resolves.toBeUndefined();
   });
 
+  it('keeps sending progress when an earlier tab cannot receive messages', async () => {
+    const harness = createWorkerHarness({ active: true });
+    const closedTab = {
+      url: 'https://eventos.example/app/closed',
+      postMessage: vi.fn(() => {
+        throw new Error('Tab closed');
+      }),
+    };
+    const openTab = { url: 'https://eventos.example/app/events', postMessage: vi.fn() };
+    harness.clients.matchAll.mockResolvedValue([closedTab, openTab]);
+
+    const install = { event: { type: 'install' }, response: new Response('asset') };
+    await harness.reportPrecacheProgress(install);
+    await harness.reportPrecacheProgress(install);
+
+    expect(closedTab.postMessage).toHaveBeenCalledTimes(2);
+    expect(openTab.postMessage.mock.calls).toEqual([
+      [{ type: 'PRECACHE_PROGRESS', completed: 1, total: 2 }],
+      [{ type: 'PRECACHE_PROGRESS', completed: 2, total: 2 }],
+    ]);
+  });
+
   it('loads worker dependencies without requiring Trusted Types support in service workers', () => {
     const harness = createWorkerHarness({ trustedTypes: true });
 

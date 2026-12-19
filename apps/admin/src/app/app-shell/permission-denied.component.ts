@@ -7,7 +7,6 @@ import { NavigationLinkItem } from './navigation';
 
 @Component({
   selector: 'app-workspace-permission-denied',
-  standalone: true,
   imports: [MatIconModule],
   template: `
     <section class="permission-denied">

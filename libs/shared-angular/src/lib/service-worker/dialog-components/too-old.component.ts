@@ -4,7 +4,6 @@ import { MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 
 @Component({
-  standalone: true,
   selector: 'lib-too-old-dialog',
   imports: [MatDialogModule, MatButtonModule],
   template: `

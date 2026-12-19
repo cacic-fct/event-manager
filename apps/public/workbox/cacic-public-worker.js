@@ -45,12 +45,15 @@ async function reportPrecacheProgress({ event, response, error }) {
   }
   lastProgressReport = now;
 
-  // Progress feedback must never cause installation to fail if a tab has closed.
   try {
     const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of clients) {
       if (client.url.startsWith(self.registration.scope)) {
-        client.postMessage({ type: 'PRECACHE_PROGRESS', completed, total });
+        try {
+          client.postMessage({ type: 'PRECACHE_PROGRESS', completed, total });
+        } catch {
+          // A closed tab must not prevent delivery to the remaining tabs.
+        }
       }
     }
   } catch {

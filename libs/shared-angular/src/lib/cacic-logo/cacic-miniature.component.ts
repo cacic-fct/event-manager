@@ -1,7 +1,6 @@
 import { Component, input } from '@angular/core';
 
 @Component({
-  standalone: true,
   selector: 'lib-cacic-miniature',
   templateUrl: './cacic-miniature.component.html',
   styleUrls: ['./cacic-miniature.component.scss'],
