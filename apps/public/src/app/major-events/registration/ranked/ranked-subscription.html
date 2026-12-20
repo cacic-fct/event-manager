@@ -26,6 +26,9 @@
     <p class="header-date">{{ store.dateLine() }}</p>
   </app-event-detail-heading>
 
+  @if (store.recovery()) {
+  <p>A troca mantém sua faixa e seu pagamento.</p>
+  }
   <mat-chip-set aria-label="Resumo da inscrição">
     <mat-chip>
       <mat-icon matChipAvatar>ballot</mat-icon>

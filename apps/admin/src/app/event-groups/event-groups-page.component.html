@@ -112,6 +112,18 @@
           </div>
         </div>
 
+        @if (workspace.selectedEventGroup(); as target) {
+          @if (canEditGroup(target) && permissions.has(Permission.Subscription.Read)) {
+            <app-schedule-impact
+              [targetId]="target.id"
+              [name]="target.name"
+              [emoji]="target.emoji"
+              [group]="true"
+              [editor]="workspace.eventGroupForm"
+              [payload]="workspace.impactPayload" />
+          }
+        }
+
         <form [formGroup]="workspace.eventGroupForm" class="panel-stack">
           <section class="surface field-group">
             <h3>Dados principais</h3>

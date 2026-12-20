@@ -83,6 +83,7 @@ export class CurrentUserPublicEventService {
       id: true,
       majorEventId: true,
       personId: true,
+      canceledEventIds: true,
       subscriptionStatus: true,
       amountPaid: true,
       paymentDate: true,

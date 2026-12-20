@@ -205,17 +205,22 @@ export class EventApiService {
     eventId: string,
     formResponses?: SubmitPublicEventFormResponseInput[],
     imageLicenseAgreementAccepted?: boolean,
+    recovery?: { fromEventId: string; reviewRevision: string },
   ): Observable<PublicEvent> {
     return this.query<{ subscribeCurrentUserStandaloneEvent: PublicEvent }>(
       `
         mutation SubscribeCurrentUserStandaloneEvent(
           $eventId: String!
           $formResponses: [SubmitEventFormResponseInput!]
+          $fromEventId: String
+          $reviewRevision: String
           $imageLicenseAgreementAccepted: Boolean
         ) {
           subscribeCurrentUserStandaloneEvent(
             eventId: $eventId,
             formResponses: $formResponses,
+            fromEventId: $fromEventId
+            reviewRevision: $reviewRevision
             imageLicenseAgreementAccepted: $imageLicenseAgreementAccepted
           ) {
             id
@@ -225,6 +230,7 @@ export class EventApiService {
       {
         eventId,
         formResponses,
+        ...recovery,
         ...(imageLicenseAgreementAccepted === undefined ? {} : { imageLicenseAgreementAccepted }),
       },
     ).pipe(map((data) => data.subscribeCurrentUserStandaloneEvent));

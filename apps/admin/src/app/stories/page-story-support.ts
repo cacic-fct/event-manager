@@ -83,6 +83,7 @@ export const pageStoryArgTypes = {
 const storyNow = publicStoryFixtureDate;
 const permissions: PermissionScope[] = [
   Permission.Event.Read,
+  Permission.Subscription.Read,
   Permission.Event.Create,
   Permission.Event.Update,
   Permission.Event.Delete,
@@ -112,9 +113,28 @@ export function createPageStoryProviders(args: PageStoryArgs): Provider[] {
       useValue: {
         request: (query: string) =>
           of(
-            query.includes('mutation')
-              ? { updateEventSubscriberInformation: { content: '' } }
-              : { eventSubscriberInformation: { content: '' } },
+            query.includes('PreviewImpact')
+              ? {
+                  impact: {
+                    participants: 38,
+                    pending: 4,
+                    sessions: 1,
+                    scoped: true,
+                    warnings: ['Limite de vagas mudou de 40 para 45.'],
+                    scenarios: [18, 12, 9, 6, 2].map((conflicts, index) => ({
+                      startDate: new Date(2030, 4, 10, 15, [0, -60, -30, 30, 60][index]).toISOString(),
+                      endDate: new Date(2030, 4, 10, 16, [0, -60, -30, 30, 60][index]).toISOString(),
+                      rooms: index === 0 ? ['Oficina de robótica'] : [],
+                      speakers: [],
+                      conflicts,
+                      newConflicts: conflicts,
+                      resolved: 0,
+                    })),
+                  },
+                }
+              : query.includes('mutation')
+                ? { updateEventSubscriberInformation: { content: '' } }
+                : { eventSubscriberInformation: { content: '' } },
           ),
       },
     },
@@ -464,6 +484,7 @@ function createEventGroupsStoryService(formBuilder: FormBuilder, args: PageStory
       linkedEvents.some((eventItem) => Boolean(eventItem.majorEvent)),
     ),
     sortedEventGroups: computed(() => eventGroupsSignal()),
+    impactPayload: () => eventGroupForm.getRawValue(),
     eventGroupForm,
     eventGroupEventSearchForm: formBuilder.nonNullable.group({ query: ['certificado', [Validators.required]] }),
     eventGroupsSearchForm: formBuilder.nonNullable.group({ query: [''] }),
@@ -661,6 +682,7 @@ function createEventsStoryService(formBuilder: FormBuilder, args: PageStoryArgs)
       isInMajorEvent: formBuilder.nonNullable.control('ALL'),
       query: formBuilder.nonNullable.control(''),
     }),
+    impactPayload: () => eventForm.getRawValue(),
     eventForm,
     majorEventLookupForm: formBuilder.nonNullable.group({ query: [''] }),
     eventGroupLookupForm: formBuilder.nonNullable.group({ query: ['grupo'] }),

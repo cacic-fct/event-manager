@@ -1,4 +1,5 @@
 import type {
+  ScheduleSession,
   CertificateScope,
   EventTargetType,
   PublicEvent,
@@ -14,6 +15,7 @@ export interface CurrentUserEventAttendance {
 }
 
 export interface CurrentUserMajorEventSubscription {
+  canceledEvents?: ScheduleSession[];
   id: string;
   majorEventId: string;
   majorEvent: PublicMajorEvent;
@@ -179,6 +181,7 @@ export interface DetailEventItem {
 }
 
 export interface DetailViewModel {
+  canceledEvents?: ScheduleSession[];
   targetType: EventTargetType;
   targetId: string;
   typeLabel: string;

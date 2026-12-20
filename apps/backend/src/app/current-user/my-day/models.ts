@@ -1,3 +1,4 @@
+import { ScheduleChange } from '../recovery/models';
 import { Field, Float, Int, ObjectType } from '@nestjs/graphql';
 
 @ObjectType()
@@ -139,6 +140,9 @@ export class CurrentUserMyDay {
 
   @Field(() => Boolean)
   hasContent!: boolean;
+
+  @Field(() => [ScheduleChange])
+  changes!: ScheduleChange[];
 
   @Field(() => CurrentUserMyDayEvent, { nullable: true })
   currentEvent?: CurrentUserMyDayEvent | null;

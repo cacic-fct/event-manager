@@ -1,3 +1,4 @@
+import { ScheduleImpactComponent } from '../events/schedule-impact.component';
 import { WorkspaceRecordComponent } from '../shared/workspace-record.component';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { combineLatest, of } from 'rxjs';
@@ -39,6 +40,7 @@ import { WorkspacePendingChangesService } from '../app-shell/workspace-pending-c
 @Component({
   selector: 'app-workspace-event-groups-tab',
   imports: [
+    ScheduleImpactComponent,
     WorkspaceRecordComponent,
     MatProgressBarModule,
     MatMenuModule,

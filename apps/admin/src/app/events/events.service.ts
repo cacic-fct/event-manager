@@ -1,3 +1,5 @@
+import { EventCancellationDialog } from './dialogs/event-cancellation-dialog';
+import type { EventCancellationPreview } from '@cacic-fct/event-manager-admin-contracts';
 import { isFrozenMajorEvent } from '../resource-state/frozen-resource';
 import { EventWorkspaceContextService } from '../event-workspace/event-workspace-context.service';
 import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
@@ -344,7 +346,7 @@ export class EventsService {
     if (request !== this.selectionRequest) {
       return false;
     }
-    const canLoadDrafts = this.permissions.canEdit(Permission.Event.Update);
+    const canLoadDrafts = !eventDetails.canceledAt && this.permissions.canEdit(Permission.Event.Update);
     const drafts = canLoadDrafts ? await firstValueFrom(this.api.listEventDrafts({ sourceEventId: eventId })) : [];
     if (request !== this.selectionRequest) {
       return false;
@@ -551,6 +553,14 @@ export class EventsService {
 
     this.ui.loading.set(true);
     try {
+      if (eventId && selectedEvent?.canceledAt) {
+        await firstValueFrom(this.api.updateEvent(eventId, payload));
+        if (saveRequest === this.selectionRequest && (await this.selectEventById(eventId, { forceOriginal: true }))) {
+          this.syncWorkspaceContext(this.selectedEvent());
+          this.snackbar.open('Alterações salvas. O evento continua cancelado.', 'Fechar', { duration: 3000 });
+        }
+        return;
+      }
       if (eventId && selectedEvent && (selectedDraft || this.shouldSaveSeparateDraft(selectedEvent, action))) {
         const savedDraft = await firstValueFrom(
           this.api.saveEventDraft({
@@ -678,6 +688,35 @@ export class EventsService {
     }
 
     void this.router.navigate(['/forms', 'event', selectedEvent.id]);
+  }
+
+  async cancelEvent(event: Event): Promise<void> {
+    if (this.unsavedChanges()) {
+      this.snackbar.open('Salve ou descarte as alterações antes de cancelar a atividade.', 'Fechar');
+      return;
+    }
+    const result = await firstValueFrom(
+      this.dialog
+        .open<EventCancellationDialog, unknown, EventCancellationPreview>(EventCancellationDialog, {
+          width: '38rem',
+          maxWidth: '95vw',
+          data: {
+            id: event.id,
+            name: event.name,
+            emoji: event.emoji,
+            startDate: event.startDate,
+            canMove: this.permissions.hasAll([Permission.Subscription.Update, Permission.Subscription.Create]),
+          },
+        })
+        .afterClosed(),
+    );
+    if (!result) return;
+    this.snackbar.open('Atividade cancelada. Inscrições transferidas: ' + result.moving + '.', 'Fechar');
+    if (this.selectedEvent()?.id === event.id) {
+      this.resetEventForm(false);
+      void this.router.navigate(['/event-workspace']);
+    }
+    await this.loadEvents();
   }
 
   async deleteEventFromList(eventItem: Event): Promise<void> {
@@ -1223,6 +1262,8 @@ export class EventsService {
 
     return result === true;
   }
+
+  readonly impactPayload = () => this.buildEventPayload(false);
 
   private buildEventPayload(includePeople: boolean, options: { allowIncompleteDraft?: boolean } = {}): EventInput {
     const raw = this.eventForm.getRawValue();

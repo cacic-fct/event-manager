@@ -172,6 +172,14 @@ export const RATE_LIMIT_POLICIES = {
     maxCooldownMs: minute,
     maxAttempts: 60,
   },
+  scheduleChanges: {
+    name: 'schedule-changes',
+    windowMs: minute,
+    freeAttempts: 40,
+    baseCooldownMs: 3000,
+    maxCooldownMs: minute,
+    maxAttempts: 80,
+  },
   currentUserMyDay: {
     name: 'current-user-my-day',
     windowMs: 5 * minute,

@@ -190,6 +190,7 @@ export function buildMajorEventDetail(details: MajorEventDetails): DetailViewMod
     isSubscribed: Boolean(subscription),
     infoRows: majorEventInfoRows(majorEvent, subscription),
     events: eventItems,
+    canceledEvents: subscription?.canceledEvents,
     notSubscribedEvents: notSubscribedEventItems,
     certificateTargets:
       majorEvent.shouldIssueCertificate || details.hasIssuedCertificate

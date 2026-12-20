@@ -23,6 +23,7 @@ export class EventApiService {
   private readonly graphqlHttp = inject(GraphqlHttpService);
 
   listEvents(filters?: {
+    includeCanceled?: boolean;
     query?: string;
     startDateFrom?: string;
     startDateUntil?: string;
@@ -36,6 +37,7 @@ export class EventApiService {
     return this.graphqlHttp
       .request<{ events: Event[] }>(
         `query ListEvents(
+          $includeCanceled: Boolean
           $query: String
           $startDateFrom: DateTime
           $startDateUntil: DateTime
@@ -47,6 +49,7 @@ export class EventApiService {
           $take: Int
         ) {
           events(
+            includeCanceled: $includeCanceled
             query: $query
             startDateFrom: $startDateFrom
             startDateUntil: $startDateUntil
@@ -57,6 +60,7 @@ export class EventApiService {
             skip: $skip
             take: $take
           ) {
+            canceledAt
             ${EVENT_LIST_FIELDS}
           }
         }`,

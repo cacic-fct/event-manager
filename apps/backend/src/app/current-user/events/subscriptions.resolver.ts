@@ -201,10 +201,22 @@ export class CurrentUserEventSubscriptionsResolver {
     @Context() context: GraphqlContext,
     @Args('imageLicenseAgreementAccepted', { type: () => Boolean, nullable: true })
     imageLicenseAgreementAccepted?: boolean | null,
+    @Args('fromEventId', { type: () => String, nullable: true }) fromEventId?: string,
+    @Args('reviewRevision', { type: () => String, nullable: true }) reviewRevision?: string,
   ): Promise<PublicEvent> {
     const authenticatedUser = this.currentUserContext.getAuthenticatedUser(context);
     await this.frozenResources.assertEventMutable(eventId, authenticatedUser, 'edit');
     const person = await this.currentUserContext.requireCurrentPerson(context);
+    if (fromEventId != null || reviewRevision != null) {
+      return this.eventSubscriptions.subscribeCurrentUserEvent(
+        person.id,
+        eventId,
+        authenticatedUser,
+        formResponses,
+        imageLicenseAgreementAccepted,
+        { recovery: { fromEventId: fromEventId ?? '', revision: reviewRevision ?? '' } },
+      );
+    }
     return imageLicenseAgreementAccepted === undefined
       ? this.eventSubscriptions.subscribeCurrentUserEvent(person.id, eventId, authenticatedUser, formResponses)
       : this.eventSubscriptions.subscribeCurrentUserEvent(

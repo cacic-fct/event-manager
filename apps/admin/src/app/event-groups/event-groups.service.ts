@@ -672,6 +672,8 @@ export class EventGroupsService {
       .at(0);
   }
 
+  readonly impactPayload = () => this.buildEventGroupPayload(false);
+
   private buildEventGroupPayload(allowIncompleteDraft: boolean): EventGroupInput {
     const raw = this.eventGroupForm.getRawValue();
     return {

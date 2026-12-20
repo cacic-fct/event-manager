@@ -11,6 +11,9 @@ import type { Relation } from './relation';
 
 @ObjectType()
 export class Event {
+  @Field(() => Date, { nullable: true })
+  canceledAt?: Date | null;
+
   @Field(() => EventAudience)
   audience?: EventAudience;
 

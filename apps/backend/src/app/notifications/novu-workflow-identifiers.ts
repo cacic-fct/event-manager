@@ -8,6 +8,7 @@ export const NOVU_WORKFLOW_IDENTIFIERS = {
   audienceInvitation: 'audience-invitation',
   ticketTransfer: 'ticket-transfer',
   eventManualNotification: 'event-manual-notification',
+  eventScheduleChanged: 'event-schedule-changed',
   eventSubscriberInformation: 'event-subscriber-information',
   onlineAttendanceAvailable: 'online-attendance-available',
   prizeDrawWinner: 'prize-draw-winner',

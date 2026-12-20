@@ -49,7 +49,9 @@
           <div class="panel-actions editor-action-row">
             <div class="editor-action-group">
               @if (workspace.selectedEvent(); as selectedForActions) {
-                @if (canCloneEvent() || canDeleteEvent(selectedForActions)) {
+                @if (selectedForActions.canceledAt) {
+                  <strong>Cancelado</strong>
+                } @else if (canCloneEvent() || canDeleteEvent(selectedForActions)) {
                   <button mat-stroked-button type="button" [matMenuTriggerFor]="resourceActions">
                     <mat-icon>more_horiz</mat-icon>Mais ações
                   </button>
@@ -60,6 +62,11 @@
                       </button>
                     }
                     @if (canDeleteEvent(selectedForActions)) {
+                      @if (permissions.has(Permission.Subscription.Read) && !workspace.selectedEventDraft()) {
+                        <button mat-menu-item type="button" (click)="workspace.cancelEvent(selectedForActions)">
+                          <mat-icon>event_busy</mat-icon>Cancelar atividade
+                        </button>
+                      }
                       <button mat-menu-item type="button" (click)="workspace.deleteEventFromList(selectedForActions)">
                         <mat-icon>delete</mat-icon>Excluir
                       </button>
@@ -100,7 +107,15 @@
             </div>
 
             <div class="editor-action-group editor-action-group--publication">
-              @if (canEditEvent(workspace.selectedEvent())) {
+              @if (workspace.selectedEvent()?.canceledAt && canEditEvent(workspace.selectedEvent())) {
+                <button
+                  mat-flat-button
+                  type="button"
+                  [disabled]="workspace.loading() || workspace.eventForm.invalid"
+                  (click)="workspace.saveEvent()">
+                  <mat-icon>save</mat-icon>Salvar alterações
+                </button>
+              } @else if (canEditEvent(workspace.selectedEvent())) {
                 @if (!workspace.selectedEventDraft()) {
                   <button
                     mat-stroked-button
@@ -136,6 +151,18 @@
             </div>
           </div>
         </div>
+
+        @if (workspace.selectedEvent(); as target) {
+          @if (!target.canceledAt && canEditEvent(target) && permissions.has(Permission.Subscription.Read)) {
+            <app-schedule-impact
+              [targetId]="target.id"
+              [name]="target.name"
+              [emoji]="target.emoji"
+              [group]="false"
+              [editor]="workspace.eventForm"
+              [payload]="workspace.impactPayload" />
+          }
+        }
 
         <form [formGroup]="workspace.eventForm" class="panel-stack">
           <section class="surface field-group">

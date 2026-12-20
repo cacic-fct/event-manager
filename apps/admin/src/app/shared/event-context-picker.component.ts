@@ -352,6 +352,7 @@ let nextPickerId = 0;
 export class EventContextPickerComponent {
   readonly parentContext = input<EventContextRef | null>(null);
   readonly childKind = input<'event' | 'group' | null>(null);
+  readonly includeCanceled = input(false);
   readonly searchOnly = input(false);
   readonly context = input<EventContextRef | null>(null);
   readonly disabled = input(false);
@@ -499,6 +500,7 @@ export class EventContextPickerComponent {
     const child = this.childKind();
     return {
       take: 20,
+      ...(this.includeCanceled() ? { includeCanceled: true } : {}),
       ...this.appliedFilters(),
       ...(this.appliedQuery() ? { query: this.appliedQuery() } : {}),
       ...(cursor ? { cursor } : {}),
@@ -569,7 +571,13 @@ export class EventContextPickerComponent {
     try {
       do {
         const page: AdminEventContextPage = await firstValueFrom(
-          this.explorer.listPage({ parentKind: node.kind, parentId: node.id, take: 20, ...(cursor ? { cursor } : {}) }),
+          this.explorer.listPage({
+            ...(this.includeCanceled() ? { includeCanceled: true } : {}),
+            parentKind: node.kind,
+            parentId: node.id,
+            take: 20,
+            ...(cursor ? { cursor } : {}),
+          }),
         );
         if (!this.isCurrentBranchRequest(node, generation, request)) {
           return;
@@ -620,7 +628,9 @@ export class EventContextPickerComponent {
     if (startDate) {
       parts.push(startDate);
     }
-    if (node.publicationState) {
+    if (node.canceledAt) {
+      parts.push('Cancelado');
+    } else if (node.publicationState) {
       parts.push(this.publicationLabel(node.publicationState));
     }
     return parts.join(', ');

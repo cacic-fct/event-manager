@@ -322,6 +322,7 @@ export class AttendancesApiService {
         `
           query CurrentUserMajorEventDetails($majorEventId: String!) {
             currentUserMajorEventSubscription(majorEventId: $majorEventId) {
+              canceledEvents { id name emoji startDate endDate }
               id
               majorEventId
               subscriptionStatus

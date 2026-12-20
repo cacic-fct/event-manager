@@ -1,3 +1,6 @@
+import { activeParents, checkReview } from '../recovery/changes';
+import { majorReview } from '../recovery/major-review';
+import { ScheduleSwitchReview } from '../recovery/models';
 import { TicketSubscriptionSyncService } from '../../events/ticket-subscription-sync.service';
 import { IncludePastParticipation } from '../../audiences/past-participation.decorator';
 import { BadRequestException, NotFoundException, Optional, UseGuards } from '@nestjs/common';
@@ -245,6 +248,18 @@ export class CurrentUserMajorEventSubscriptionsResolver {
       return null;
     }
 
+    const canceledEvents =
+      subscription.canceledEventIds?.length && graphqlFieldRequested(info, ['canceledEvents'])
+        ? await this.prisma.event.findMany({
+            where: {
+              id: { in: subscription.canceledEventIds },
+              canceledAt: { not: null },
+              AND: [majorEventEventWhere(majorEventId)],
+            },
+            select: { id: true, name: true, emoji: true, startDate: true, endDate: true },
+            orderBy: { startDate: 'asc' },
+          })
+        : [];
     const includeEvents =
       graphqlFieldRequested(info, ['selectedEvents']) || graphqlFieldRequested(info, ['notSubscribedEvents']);
     const { selectedEvents, notSubscribedEvents } = includeEvents
@@ -260,6 +275,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
       paymentDate: subscription.paymentDate ?? undefined,
       paymentTier: subscription.paymentTier ?? undefined,
       imageLicenseAgreementAccepted: subscription.imageLicenseAgreementAccepted,
+      ...(canceledEvents.length ? { canceledEvents } : {}),
       selectedEvents,
       notSubscribedEvents,
     };
@@ -275,6 +291,34 @@ export class CurrentUserMajorEventSubscriptionsResolver {
     input: UpsertCurrentUserMajorEventSubscriptionInput,
     @Context() context: GraphqlContext,
   ): Promise<CurrentUserMajorEventSubscription> {
+    const result = await this.processRegistration(input, context, false);
+    if ('revision' in result) throw new BadRequestException('Revise a troca.');
+    return result;
+  }
+
+  @Query(() => ScheduleSwitchReview)
+  @UseGuards(RateLimitGuard)
+  @RateLimit(RATE_LIMIT_POLICIES.currentUserMyDay)
+  async reviewMajorSwitch(
+    @Args('input', { type: () => UpsertCurrentUserMajorEventSubscriptionInput })
+    input: UpsertCurrentUserMajorEventSubscriptionInput,
+    @Context() context: GraphqlContext,
+  ): Promise<ScheduleSwitchReview> {
+    const result = await this.processRegistration(input, context, true);
+    if (!('revision' in result)) throw new BadRequestException('Troca indisponível.');
+    return result;
+  }
+
+  private async processRegistration(
+    input: UpsertCurrentUserMajorEventSubscriptionInput,
+    context: GraphqlContext,
+    preview: boolean,
+  ): Promise<CurrentUserMajorEventSubscription | ScheduleSwitchReview> {
+    const fromEventId = input.fromEventId;
+    const recovering = fromEventId != null;
+    if (!recovering && (preview || input.reviewRevision != null || input.confirmRankedSwap)) {
+      throw new BadRequestException('Informe a atividade alterada.');
+    }
     const authenticatedUser = this.currentUserContext.getAuthenticatedUser(context);
     await this.frozenResources.assertMajorEventMutable(input.majorEventId, authenticatedUser, 'edit');
     const person = await this.currentUserContext.requireCurrentPerson(context);
@@ -307,7 +351,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
       input.imageLicenseAgreementAccepted === true &&
       isSubscriptionWindowClosed &&
       majorEvent.endDate > now;
-    if (shouldAttemptConsentOnlyUpdate) {
+    if (!recovering && shouldAttemptConsentOnlyUpdate) {
       const acceptedSubscription = await this.runSerializableSubscriptionTransaction(async (tx) => {
         const transactionNow = new Date();
         const transactionMajorEvent = await tx.majorEvent.findFirst({
@@ -428,7 +472,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
     if (includesEventRegistration) {
       const availableSubscriptionEvents = await this.prisma.event.findMany({
         where: {
-          AND: [publicRegularSubscriptionEventWhere(now), majorEventEventWhere(input.majorEventId)],
+          AND: [activeParents, publicRegularSubscriptionEventWhere(now), majorEventEventWhere(input.majorEventId)],
         },
         select: EVENT_SELECT,
         orderBy: {
@@ -496,6 +540,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
         : await this.prisma.event.findMany({
             where: {
               AND: [
+                activeParents,
                 publicRegularSubscriptionEventWhere(now),
                 {
                   eventGroupId: { not: null },
@@ -568,7 +613,11 @@ export class CurrentUserMajorEventSubscriptionsResolver {
       const transactionAvailableSubscriptionEvents: EventRecord[] = transactionIncludesEventRegistration
         ? await tx.event.findMany({
             where: {
-              AND: [publicRegularSubscriptionEventWhere(transactionNow), majorEventEventWhere(input.majorEventId)],
+              AND: [
+                activeParents,
+                publicRegularSubscriptionEventWhere(transactionNow),
+                majorEventEventWhere(input.majorEventId),
+              ],
             },
             select: EVENT_SELECT,
             orderBy: {
@@ -665,6 +714,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
           : await tx.event.findMany({
               where: {
                 AND: [
+                  activeParents,
                   publicRegularSubscriptionEventWhere(transactionNow),
                   {
                     eventGroupId: { not: null },
@@ -710,6 +760,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
         select: {
           id: true,
           subscriptionStatus: true,
+          updatedAt: true,
           imageLicenseAgreementAccepted: true,
           amountPaid: true,
           paymentTier: true,
@@ -726,7 +777,46 @@ export class CurrentUserMajorEventSubscriptionsResolver {
         },
       });
 
+      let recovered: Awaited<ReturnType<typeof majorReview>> | undefined;
+      let reviewedAllocation: string[] | undefined;
+      if (recovering) {
+        if (
+          existingSubscription?.subscriptionStatus !== SubscriptionStatus.CONFIRMED ||
+          existingSubscription.paymentTier !== selfServicePayment.paymentTier
+        ) {
+          throw new BadRequestException('A troca exige uma inscrição confirmada na mesma faixa.');
+        }
+        reviewedAllocation =
+          isRankedSubscription && desiredCounts
+            ? await this.resolveRankedConfirmationEventIds(
+                tx,
+                person.id,
+                selectedEventIds,
+                selectedEventsById,
+                desiredCounts,
+                tierEventPolicy,
+              )
+            : selectedEventIds;
+        recovered = await majorReview(
+          tx,
+          person.id,
+          input.majorEventId,
+          fromEventId,
+          transactionNow,
+          isRankedSubscription,
+          reviewedAllocation,
+          transactionSelectedEvents,
+          existingSubscription,
+        );
+        if (preview) return { review: recovered.review };
+        checkReview(recovered.review, input.reviewRevision);
+        if (isRankedSubscription && input.confirmRankedSwap !== true) {
+          throw new BadRequestException('Confirme a troca das vagas distribuídas por preferência.');
+        }
+      }
+
       if (
+        !recovering &&
         existingSubscription?.sportsTournamentParticipants.length &&
         existingSubscription.paymentTier &&
         (existingSubscription.paymentTier !== selfServicePayment.paymentTier ||
@@ -739,6 +829,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
 
       if (
         existingSubscription?.subscriptionStatus === SubscriptionStatus.CONFIRMED &&
+        !recovering &&
         !isConfirmedSportsOnlySubscription(existingSubscription)
       ) {
         if (majorEvent.requiresImageLicenseAgreement && input.imageLicenseAgreementAccepted === true) {
@@ -833,15 +924,17 @@ export class CurrentUserMajorEventSubscriptionsResolver {
 
       if (existingSubscription) {
         const updateData: Prisma.MajorEventSubscriptionUpdateInput = {};
-        updateData.amountPaid = selfServicePayment.amountPaid;
-        updateData.paymentTier = selfServicePayment.paymentTier;
+        if (!recovering) {
+          updateData.amountPaid = selfServicePayment.amountPaid;
+          updateData.paymentTier = selfServicePayment.paymentTier;
+        }
         updateData.subscriptionFlow = isRankedSubscription
           ? MajorEventSubscriptionFlow.RANKED_VOTING
           : MajorEventSubscriptionFlow.REGULAR;
         updateData.desiredCourses = desiredCounts?.desiredCourses ?? null;
         updateData.desiredLectures = desiredCounts?.desiredLectures ?? null;
         updateData.desiredUncategorized = desiredCounts?.desiredUncategorized ?? null;
-        if (nextStatus) {
+        if (!recovering && nextStatus) {
           updateData.subscriptionStatus = nextStatus;
         }
         if (majorEvent.requiresImageLicenseAgreement && input.imageLicenseAgreementAccepted === true) {
@@ -976,9 +1069,12 @@ export class CurrentUserMajorEventSubscriptionsResolver {
         },
       });
 
-      const activeEventIdSet = new Set(activeEventSubscriptions.map((subscription) => subscription.eventId));
+      // Separately assigned seats are not part of the participant's reviewed selection.
+      const allActive = new Set(activeEventSubscriptions.map((item) => item.eventId));
+      const activeEventIdSet = recovered ? new Set(recovered.previousIds) : allActive;
       const confirmationEventIds =
-        isRankedSubscription && desiredCounts
+        reviewedAllocation ??
+        (isRankedSubscription && desiredCounts
           ? await this.resolveRankedConfirmationEventIds(
               tx,
               person.id,
@@ -987,7 +1083,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
               desiredCounts,
               tierEventPolicy,
             )
-          : selectedEventIds;
+          : selectedEventIds);
       const confirmationEventIdSet = new Set(confirmationEventIds);
       const eventIdsToArchive = [...activeEventIdSet].filter(
         (eventId) =>
@@ -1023,7 +1119,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
 
       const eventIdsToCreate =
         activeMajorEventSubscription.subscriptionStatus === SubscriptionStatus.CONFIRMED
-          ? confirmationEventIds.filter((eventId) => !activeEventIdSet.has(eventId))
+          ? confirmationEventIds.filter((eventId) => !activeEventIdSet.has(eventId) && !allActive.has(eventId))
           : [];
       const limitedEvents = eventIdsToCreate
         .map((eventId) => selectedEventsById.get(eventId))
@@ -1120,7 +1216,19 @@ export class CurrentUserMajorEventSubscriptionsResolver {
               permission: Permission.Subscription.Update,
               majorEventId: updatedSubscription.majorEventId,
             },
-            summary: 'Inscrição em grande evento atualizada pelo usuário.',
+            summary: recovering
+              ? 'Troca de atividades confirmada pelo participante.'
+              : 'Inscrição em grande evento atualizada pelo usuário.',
+            ...(recovered
+              ? {
+                  squashWindowMs: 0,
+                  force: true,
+                  metadata: {
+                    previousAllocation: recovered.previousIds,
+                    allocation: confirmationEventIds,
+                  },
+                }
+              : {}),
           },
           tx,
         );
@@ -1132,6 +1240,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
         submittedFormIds,
       };
     });
+    if (upsertResult.review) return upsertResult.review;
     await this.eventForms.emitResultsDeltas(upsertResult.submittedFormIds);
     const subscription = upsertResult.subscription;
 

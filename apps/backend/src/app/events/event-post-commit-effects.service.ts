@@ -1,3 +1,7 @@
+import { InjectQueue } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import { buildBullMqJobId } from '../queues/bullmq-job-id';
+import { EVENT_INFORMATION_QUEUE, type EventInformationJob } from './event-subscriber-information';
 import { formatEventLocation } from '@cacic-fct/shared-utils';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventType, Prisma, PublicationState } from '@prisma/client';
@@ -95,7 +99,28 @@ export class EventPostCommitEffectsService {
       scope: (channel) => channel,
       publish: async () => ({}),
     },
+    @Optional() @InjectQueue(EVENT_INFORMATION_QUEUE) private readonly queue?: Queue<EventInformationJob>,
   ) {}
+
+  async scheduleChanged(eventId: string, at: Date, change: 'RESCHEDULED' | 'CANCELED'): Promise<void> {
+    if (!this.queue) return;
+    const revision = at.toISOString();
+    try {
+      await this.queue.add(
+        'schedule-change',
+        { eventId, revision, change },
+        {
+          jobId: buildBullMqJobId('schedule-change', eventId, revision),
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 30000 },
+          removeOnComplete: { age: 604800, count: 1000 },
+          removeOnFail: { age: 604800, count: 1000 },
+        },
+      );
+    } catch {
+      this.logger.error('Alteração salva, mas não foi possível enfileirar o aviso de programação.');
+    }
+  }
 
   async upsertEvent(event: EventPostCommitRecord): Promise<void> {
     try {

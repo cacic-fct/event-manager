@@ -1,3 +1,4 @@
+import { ScheduleImpactComponent } from '../events/schedule-impact.component';
 import { EventPreparationComponent } from './event-preparation.component';
 import { EventSubscriberInformationComponent } from './event-subscriber-information.component';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -48,6 +49,7 @@ import { WorkspacePendingChangesService } from '../app-shell/workspace-pending-c
 @Component({
   selector: 'app-workspace-events-tab',
   imports: [
+    ScheduleImpactComponent,
     MatProgressBarModule,
     MatMenuModule,
     WorkspaceScopeComponent,

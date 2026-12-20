@@ -16,6 +16,7 @@ export const INTERRUPTION_PRIORITIES = {
 export const INTERRUPTION_PRIORITY_ORDERS = {
   SPORTS_MATCH: 50,
   ONLINE_ATTENDANCE: 100,
+  SCHEDULE_CHANGE: 125,
   IMAGE_LICENSE_AGREEMENT: 150,
   REQUIRED_SUBSCRIPTION_FORM: 200,
   DEFAULT_REDIRECT: Number.MAX_SAFE_INTEGER,
@@ -29,6 +30,7 @@ export type Interruption = {
   id: string;
   priority: InterruptionPriority;
   priorityOrder: number;
+  persistent?: boolean;
   target: UrlTree;
 };
 

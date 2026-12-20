@@ -186,6 +186,7 @@ export class MajorEventSubscriptionApiService {
     paymentTier?: string | null,
     formResponses?: SubmitPublicEventFormResponseInput[],
     imageLicenseAgreementAccepted?: boolean,
+    recovery?: { fromEventId: string; reviewRevision: string; confirmRankedSwap: boolean },
   ): Observable<CurrentUserMajorEventSubscription> {
     return this.query<{
       upsertCurrentUserMajorEventSubscription: CurrentUserMajorEventSubscription;
@@ -196,6 +197,9 @@ export class MajorEventSubscriptionApiService {
           $selectedEventIds: [String!]!
           $paymentTier: String
           $formResponses: [SubmitEventFormResponseInput!]
+          $fromEventId: String
+          $reviewRevision: String
+          $confirmRankedSwap: Boolean
           $imageLicenseAgreementAccepted: Boolean
         ) {
           upsertCurrentUserMajorEventSubscription(
@@ -204,6 +208,9 @@ export class MajorEventSubscriptionApiService {
               selectedEventIds: $selectedEventIds
               paymentTier: $paymentTier
               formResponses: $formResponses
+              fromEventId: $fromEventId
+              reviewRevision: $reviewRevision
+              confirmRankedSwap: $confirmRankedSwap
               imageLicenseAgreementAccepted: $imageLicenseAgreementAccepted
             }
           ) {
@@ -228,6 +235,7 @@ export class MajorEventSubscriptionApiService {
         selectedEventIds,
         paymentTier,
         formResponses,
+        ...recovery,
         ...(imageLicenseAgreementAccepted === undefined ? {} : { imageLicenseAgreementAccepted }),
       },
     ).pipe(map((data) => data.upsertCurrentUserMajorEventSubscription));
@@ -244,6 +252,7 @@ export class MajorEventSubscriptionApiService {
     paymentTier?: string | null,
     formResponses?: SubmitPublicEventFormResponseInput[],
     imageLicenseAgreementAccepted?: boolean,
+    recovery?: { fromEventId: string; reviewRevision: string; confirmRankedSwap: boolean },
   ): Observable<CurrentUserMajorEventSubscription> {
     return this.query<{
       upsertCurrentUserMajorEventSubscription: CurrentUserMajorEventSubscription;
@@ -257,6 +266,9 @@ export class MajorEventSubscriptionApiService {
           $desiredUncategorized: Int
           $paymentTier: String
           $formResponses: [SubmitEventFormResponseInput!]
+          $fromEventId: String
+          $reviewRevision: String
+          $confirmRankedSwap: Boolean
           $imageLicenseAgreementAccepted: Boolean
         ) {
           upsertCurrentUserMajorEventSubscription(
@@ -268,6 +280,9 @@ export class MajorEventSubscriptionApiService {
               desiredUncategorized: $desiredUncategorized
               paymentTier: $paymentTier
               formResponses: $formResponses
+              fromEventId: $fromEventId
+              reviewRevision: $reviewRevision
+              confirmRankedSwap: $confirmRankedSwap
               imageLicenseAgreementAccepted: $imageLicenseAgreementAccepted
             }
           ) {
@@ -293,6 +308,7 @@ export class MajorEventSubscriptionApiService {
         ...desiredCounts,
         paymentTier,
         formResponses,
+        ...recovery,
         ...(imageLicenseAgreementAccepted === undefined ? {} : { imageLicenseAgreementAccepted }),
       },
     ).pipe(map((data) => data.upsertCurrentUserMajorEventSubscription));

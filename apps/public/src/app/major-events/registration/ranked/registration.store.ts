@@ -1,3 +1,4 @@
+import { prepareRecoverySelection, recoveryParams, ScheduleSwitchService } from '../../../my-day/schedule-switch';
 import { CdkDragDrop, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
 import { DestroyRef, Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -15,7 +16,7 @@ import {
   getSubscriptionStatusLabel,
 } from '@cacic-fct/shared-utils';
 import { isBefore, parseISO } from 'date-fns';
-import { EMPTY, catchError, finalize, map } from 'rxjs';
+import { EMPTY, catchError, finalize, map, switchMap } from 'rxjs';
 import { AnalyticsService } from '../../../analytics/analytics.service';
 import { productActionFailureReason } from '../../../analytics/product-action-failure';
 import { RateLimitError, createRateLimitCooldown } from '../../../shared/rate-limit-error';
@@ -81,6 +82,8 @@ export class RankedSubscriptionStore {
   private readonly formFlow = inject(SubscriptionFormFlowService);
   private readonly realtime = inject(MajorEventSubscriptionRealtimeService);
   private readonly route = inject(ActivatedRoute);
+  readonly recovery = recoveryParams(this.route);
+  private readonly switches = inject(ScheduleSwitchService);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly subscriptionCooldown = createRateLimitCooldown(this.destroyRef);
@@ -501,6 +504,7 @@ export class RankedSubscriptionStore {
       }
     }
     if (isInitialLoad) {
+      prepareRecoverySelection(selected, this.sortedEvents(), this.autoSelectedEventIds(), this.recovery());
       this.initializedMajorEventId.set(data.majorEvent.id);
     }
 
@@ -546,19 +550,49 @@ export class RankedSubscriptionStore {
     } as const;
     this.productAnalytics.record('major_event_registration_attempted', details);
     this.isSubmitting.set(true);
-    this.api
-      .upsertRankedSubscription(
-        data.majorEvent.id,
-        eventIds,
-        {
-          desiredCourses: this.desiredCourses(),
-          desiredLectures: this.desiredLectures(),
-          desiredUncategorized: this.desiredUncategorized(),
-        },
-        paymentTier,
-        toSubmitSubscriptionFormResponses(formAnswers),
-        imageLicenseAgreementAccepted,
-      )
+    const desiredCounts = {
+      desiredCourses: this.desiredCourses(),
+      desiredLectures: this.desiredLectures(),
+      desiredUncategorized: this.desiredUncategorized(),
+    };
+    const recovery = this.recovery();
+    const answers = toSubmitSubscriptionFormResponses(formAnswers);
+    const request = recovery
+      ? this.switches
+          .reviewMajor({
+            majorEventId: data.majorEvent.id,
+            fromEventId: recovery.fromEventId,
+            paymentTier,
+            imageLicenseAgreementAccepted,
+            selectedEventIds: eventIds,
+            ...desiredCounts,
+          })
+          .pipe(
+            switchMap((review) =>
+              this.api.upsertRankedSubscription(
+                data.majorEvent.id,
+                eventIds,
+                desiredCounts,
+                paymentTier,
+                answers,
+                imageLicenseAgreementAccepted,
+                {
+                  fromEventId: recovery.fromEventId,
+                  reviewRevision: review.revision,
+                  confirmRankedSwap: review.ranked,
+                },
+              ),
+            ),
+          )
+      : this.api.upsertRankedSubscription(
+          data.majorEvent.id,
+          eventIds,
+          desiredCounts,
+          paymentTier,
+          answers,
+          imageLicenseAgreementAccepted,
+        );
+    request
       .pipe(
         finalize(() => this.isSubmitting.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -579,6 +613,12 @@ export class RankedSubscriptionStore {
             priceInCents: this.selectedPriceTier()?.value ?? null,
             ranked: true,
           });
+          if (recovery) {
+            this.switches.refreshSchedule();
+            this.snackBar.open('Troca concluída.', 'OK', { duration: 3000 });
+            void this.router.navigate(['/my-day'], { replaceUrl: true });
+            return;
+          }
           this.snackBar.open('Inscrição realizada.', 'OK', { duration: 3000 });
           if (this.imageLicenseAgreementQueryRequested()) {
             void this.router.navigate([], {
@@ -620,6 +660,7 @@ export class RankedSubscriptionStore {
       SubscriptionReviewDialogResult
     >(SubscriptionReviewDialog, {
       data: {
+        ...(this.recovery() ? { recovery: true } : {}),
         majorEvent: data.majorEvent,
         events: flow.events,
         forms: flow.forms,

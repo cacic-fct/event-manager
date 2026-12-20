@@ -23,6 +23,7 @@
     [searchOnly]="!selectedRef()"
     [context]="selectedRef()"
     [allowGroups]="true"
+    [includeCanceled]="true"
     (contextChange)="selectContext($event)" />
   @if (workspace.loading()) {
     <mat-progress-bar mode="indeterminate" aria-label="Abrindo contexto" />
@@ -119,8 +120,11 @@
               <h3>Eventos</h3>
               @for (event of activities(); track event.id) {
                 <app-workspace-record [title]="event.name" [link]="contextRoute({ kind: 'event', id: event.id })">
-                  <lib-twemoji recordIcon [emoji]="event.emoji" /><span recordDescription
-                    >{{ event.startDate | date: 'short' }}
+                  <lib-twemoji recordIcon [emoji]="event.emoji" /><span recordDescription>
+                    @if (event.canceledAt) {
+                      <strong>Cancelado</strong><br />
+                    }
+                    {{ event.startDate | date: 'short' }}
                     @if (context.kind === 'major-event' && event.eventGroup?.name) {
                       <br />Grupo: {{ event.eventGroup.name }}
                     }

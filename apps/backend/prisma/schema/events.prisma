@@ -123,6 +123,9 @@ model Event {
   buttonText    String?
   buttonLink    String?
 
+  // Cancellations archive the event. The replacement is a historical reference.
+  canceledAt         DateTime?
+  replacementEventId String?
   deletedAt DateTime?
 
   createdAt   DateTime @default(now())

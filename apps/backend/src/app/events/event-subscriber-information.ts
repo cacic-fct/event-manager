@@ -3,6 +3,7 @@ import { ACTIVE_MAJOR_EVENT_REGISTRATION_STATUSES } from './attendance-eligibili
 
 export const EVENT_INFORMATION_QUEUE = 'event-subscriber-information';
 export interface EventInformationJob {
+  change?: 'RESCHEDULED' | 'CANCELED';
   eventId: string;
   revision: string;
 }

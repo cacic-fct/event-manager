@@ -42,6 +42,7 @@ const KIND_ORDER: Record<AdminEventContextKind, number> = {
 };
 
 type PageInput = {
+  includeCanceled?: boolean;
   parentKind?: AdminEventContextKind;
   parentId?: string;
   childKind?: AdminEventContextKind;
@@ -77,6 +78,7 @@ type InternalNode = {
   endDate: Date | null;
   eventType: string | null;
   locationDescription: string | null;
+  canceledAt?: Date | null;
   publicationState: string | null;
   majorEventId: string | null;
   eventGroupId: string | null;
@@ -88,6 +90,7 @@ type InternalNode = {
 type StreamPage = { kind: AdminEventContextKind; nodes: InternalNode[]; hasMore: boolean; scanned: number };
 
 const EVENT_SELECT = {
+  canceledAt: true,
   id: true,
   name: true,
   emoji: true,
@@ -139,6 +142,7 @@ export class EventContextService {
       take,
       startDateFrom: input.startDateFrom ?? null,
       startDateUntil: input.startDateUntil ?? null,
+      includeCanceled: Boolean(input.includeCanceled),
       isInGroup: input.isInGroup ?? null,
       isInMajorEvent: input.isInMajorEvent ?? null,
     });
@@ -149,6 +153,7 @@ export class EventContextService {
     }
 
     const canUseTypesenseNow =
+      !input.includeCanceled &&
       Boolean(query) &&
       !input.parentKind &&
       !this.hasEventFilters(input) &&
@@ -192,7 +197,7 @@ export class EventContextService {
         : offsets[node.kind] + 1;
     }
     const hasMore = merged.length > selected.length || streams.some((stream) => stream.hasMore);
-    const nodes = await this.toOutputNodes(selected, access);
+    const nodes = await this.toOutputNodes(selected, access, input.includeCanceled);
 
     return {
       nodes,
@@ -367,7 +372,7 @@ export class EventContextService {
 
   private async listEvents(input: PageInput, query: string, access: Access, skip: number, take: number) {
     const where = this.andEventWhere(
-      { deletedAt: null },
+      input.includeCanceled ? { OR: [{ deletedAt: null }, { canceledAt: { not: null } }] } : { deletedAt: null },
       this.eventAccessWhere(access.events),
       this.eventAudienceFilter(),
       this.eventHierarchyWhere(input, access),
@@ -390,6 +395,7 @@ export class EventContextService {
       endDate: event.endDate,
       eventType: event.type,
       locationDescription: event.locationDescription,
+      canceledAt: event.canceledAt,
       publicationState: event.publicationState,
       majorEventId: event.majorEventId,
       eventGroupId: event.eventGroupId,
@@ -762,7 +768,11 @@ export class EventContextService {
       : null;
   }
 
-  private async toOutputNodes(nodes: InternalNode[], access: Access): Promise<AdminEventContextNode[]> {
+  private async toOutputNodes(
+    nodes: InternalNode[],
+    access: Access,
+    includeCanceled = false,
+  ): Promise<AdminEventContextNode[]> {
     const ancestorGroupIds = [
       ...new Set(
         nodes
@@ -804,7 +814,12 @@ export class EventContextService {
       groupNodeIds.length > 0
         ? this.prisma.event.findMany({
             where: this.andEventWhere(
-              { eventGroupId: { in: groupNodeIds }, deletedAt: null },
+              {
+                eventGroupId: { in: groupNodeIds },
+                ...(includeCanceled
+                  ? { OR: [{ deletedAt: null }, { canceledAt: { not: null } }] }
+                  : { deletedAt: null }),
+              },
               this.eventAccessWhere(access.events),
               this.eventAudienceFilter(),
             ),
@@ -833,7 +848,13 @@ export class EventContextService {
       majorNodeIds.length > 0 && access.allowed.has(AdminEventContextKind.EVENT)
         ? this.prisma.event.findMany({
             where: this.andEventWhere(
-              { majorEventId: { in: majorNodeIds }, eventGroupId: null, deletedAt: null },
+              {
+                majorEventId: { in: majorNodeIds },
+                eventGroupId: null,
+                ...(includeCanceled
+                  ? { OR: [{ deletedAt: null }, { canceledAt: { not: null } }] }
+                  : { deletedAt: null }),
+              },
               this.eventAccessWhere(access.events),
               this.eventAudienceFilter(),
             ),
@@ -887,6 +908,7 @@ export class EventContextService {
         endDate: node.endDate,
         eventType: node.eventType,
         locationDescription: node.locationDescription,
+        canceledAt: node.canceledAt,
         publicationState: node.publicationState,
         ancestors,
         hasChildren:

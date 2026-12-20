@@ -390,6 +390,7 @@ export class EventDraftsService {
     await this.assertCanWriteDraft(draft.sourceEventId, payload, user);
 
     const appliedAt = new Date();
+    let rescheduled = false;
     let audienceChange: AudienceChange | undefined;
     const event = await this.prisma.$transaction(async (tx) => {
       if (payload.endDate instanceof Date) {
@@ -472,6 +473,9 @@ export class EventDraftsService {
         select: PUBLICATION_EVENT_SELECT,
       });
       assertAudiencePublicationReady(publicationTarget);
+      rescheduled =
+        previousEvent.publicationState === 'PUBLISHED' &&
+        (+previousEvent.startDate !== +updated.startDate || +previousEvent.endDate !== +updated.endDate);
       await syncEventGroupMajorEvent(tx, [previousEvent.eventGroupId, updated.eventGroupId]);
       await this.auditLog.record(
         {
@@ -504,6 +508,7 @@ export class EventDraftsService {
       return updated;
     });
 
+    if (rescheduled) await this.postCommitEffects.scheduleChanged?.(event.id, event.updatedAt, 'RESCHEDULED');
     await this.runAppliedDraftSideEffects(event, payload, draft.id, audienceChange?.invitationsChanged);
     if (audienceChange) {
       await this.audienceInvitations.notifyInvited(

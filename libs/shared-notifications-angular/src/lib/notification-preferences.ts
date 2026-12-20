@@ -22,6 +22,7 @@ const REQUIRED_WORKFLOWS = new Set([
   'audience-invitation',
   'major-event-subscription-status-changed',
   'ticket-transfer',
+  'event-schedule-changed',
   'event-subscriber-information',
   'event-manual-notification',
 ]);

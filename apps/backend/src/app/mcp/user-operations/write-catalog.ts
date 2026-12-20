@@ -57,6 +57,16 @@ export const USER_MCP_WRITE_OPERATIONS: readonly UserMcpWriteOperation[] = [
     { field: 'currentUserCalendarFeedSettings', arguments: {} },
   ),
   write(
+    'acknowledgeScheduleChange',
+    'Confirmar leitura da alteração na programação',
+    '',
+    8,
+    60,
+    'Confirma a revisão de uma mudança específica pelo participante.',
+    'current-user/recovery/resolver.ts',
+    { field: 'currentUserScheduleChanges', arguments: {} },
+  ),
+  write(
     'subscribeCurrentUserStandaloneEvent',
     'Inscrever-se em evento',
     'id name',

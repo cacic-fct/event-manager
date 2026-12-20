@@ -1,9 +1,10 @@
 @if (store.data()) {
 <section aria-labelledby="ranked-order-title">
   <h2 id="ranked-order-title" class="step-title" data-step-title tabindex="-1">
-    Agora, ordene os eventos por ordem de preferência
+    @if (store.recovery()) { Coloque as atividades que mais quer fazer no início da lista. } @else { Agora, ordene os
+    eventos por ordem de preferência
     <br />
-    Tentaremos garantir sua vaga na opção mais alta possível
+    Tentaremos garantir sua vaga na opção mais alta possível }
   </h2>
 
   @if (store.automaticSelectionErrors().length > 0) {
@@ -135,7 +136,7 @@
       store.currentUserSubscription() === undefined ||
       (store.decisions().includesEvents && store.sortedEvents().length > 0 && store.effectiveSelectedEventIds().size === 0) ||
       (store.currentUserSubscription()?.subscriptionStatus === 'CONFIRMED' &&
-        !store.confirmedSportsOnlySubscription() &&
+        !store.recovery() && !store.confirmedSportsOnlySubscription() &&
         !store.needsImageLicenseAgreement()) ||
       store.subscriptionCooldownSeconds() > 0
     "

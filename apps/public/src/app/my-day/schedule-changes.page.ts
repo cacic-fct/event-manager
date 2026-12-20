@@ -1,0 +1,118 @@
+import { Component, computed, inject, viewChild } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AuthService } from '@cacic-fct/shared-angular/auth';
+import { NetworkStatusService } from '../shared/network-status.service';
+import { ScheduleChangeComponent } from './schedule-change.component';
+import { requiresSwitch, ScheduleSwitchService } from './schedule-switch';
+
+@Component({
+  selector: 'app-schedule-changes',
+  imports: [MatButtonModule, MatProgressBarModule, RouterLink, ScheduleChangeComponent],
+  template: `
+    <main>
+      <h1 [class.visually-hidden]="pending()">Mudanças na programação</h1>
+      @if (remaining() > 1) {
+        <p class="count">{{ remaining() }} mudanças para conferir</p>
+      }
+      @if (!network.isOnline()) {
+        <p>Conecte-se para conferir as mudanças.</p>
+        <a mat-button routerLink="/menu">Voltar ao menu</a>
+      } @else if (changes.isLoading()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Conferindo inscrições" />
+      } @else if (changes.error()) {
+        <p role="alert">Não foi possível carregar as mudanças.</p>
+        <button mat-button (click)="changes.reload()">Tentar novamente</button>
+      } @else if (pending(); as change) {
+        @if (requiresSwitch(change)) {
+          <app-schedule-change [change]="change" />
+        } @else {
+          @for (notice of unreviewed(); track notice.revision) {
+            <app-schedule-change [change]="notice" />
+          }
+        }
+        @if (!requiresSwitch(change) || noVacancy()) {
+          <a class="continue" matButton="tonal" routerLink="/menu">Voltar ao menu</a>
+        }
+      } @else {
+        <p>Tudo em dia.</p>
+        @for (item of history(); track item.event.id) {
+          <app-schedule-change [change]="item" />
+        }
+        <a mat-flat-button routerLink="/menu">Continuar</a>
+      }
+    </main>
+  `,
+  styles: `
+    :host {
+      display: block;
+      min-height: 100dvh;
+      color: var(--mat-sys-on-surface);
+      background: var(--mat-sys-surface);
+    }
+    main {
+      max-width: 31rem;
+      margin-inline: auto;
+      padding: clamp(1.25rem, 7vh, 5rem) 1.25rem 5rem;
+    }
+    h1 {
+      margin: 0 0 2rem;
+      font: var(--mat-sys-title-medium);
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .count {
+      margin-top: 0;
+      margin-bottom: 1.5rem;
+    }
+    .continue {
+      margin-top: 0.5rem;
+      width: 100%;
+      min-height: 46px;
+    }
+    app-schedule-change + app-schedule-change {
+      margin-top: 2rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--mat-sys-outline-variant);
+    }
+    p {
+      font: var(--mat-sys-body-large);
+    }
+  `,
+})
+export class ScheduleChangesPage {
+  private readonly api = inject(ScheduleSwitchService);
+  private readonly auth = inject(AuthService);
+  readonly requiresSwitch = requiresSwitch;
+  private readonly current = viewChild(ScheduleChangeComponent);
+  readonly noVacancy = computed(() => {
+    const options = this.current()?.options;
+    return !this.pending()?.majorEventId && options?.status() === 'resolved' && !options.value()?.length;
+  });
+  private readonly focusId = inject(ActivatedRoute).snapshot.queryParamMap.get('atividade');
+  readonly history = computed(() =>
+    [...(this.changes.value() ?? [])].sort(
+      (a, b) => Number(b.event.id === this.focusId) - Number(a.event.id === this.focusId),
+    ),
+  );
+  readonly network = inject(NetworkStatusService);
+  readonly changes = rxResource({
+    params: () => (this.network.isOnline() ? this.auth.user()?.sub : undefined),
+    stream: () => this.api.changes(),
+  });
+  readonly unreviewed = computed(() =>
+    this.changes.error() ? [] : this.history().filter((item) => requiresSwitch(item) || !item.reviewed),
+  );
+  readonly remaining = computed(() => this.unreviewed().length);
+  readonly pending = computed(
+    () => this.unreviewed().find((item) => this.api.needsSwitch(item)) ?? this.unreviewed()[0],
+  );
+}

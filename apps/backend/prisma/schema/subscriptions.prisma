@@ -27,6 +27,10 @@ enum MajorEventSubscriptionFlow {
 }
 
 model EventSubscription {
+  replacedEventId          String?
+  replacedAt               DateTime?
+  reviewedScheduleRevision String?
+
   id String @id @default(uuid(7))
 
   eventId String
@@ -83,6 +87,7 @@ model EventGroupSubscription {
 }
 
 model MajorEventSubscription {
+  canceledEventIds String[] @default([])
   id String @id @default(uuid(7))
 
   majorEventId String
@@ -128,6 +133,10 @@ model MajorEventSubscription {
 }
 
 model MajorEventSubscriptionEventSelection {
+  replacedEventId          String?
+  replacedAt               DateTime?
+  reviewedScheduleRevision String?
+
   id String @id @default(uuid(7))
 
   subscriptionId String

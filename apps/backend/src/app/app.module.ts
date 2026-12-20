@@ -1,3 +1,6 @@
+import { EventCancellationResolver } from './events/event-cancellation.resolver';
+import { ScheduleImpactResolver } from './events/schedule-impact.resolver';
+import { ScheduleRecoveryResolver } from './current-user/recovery/resolver';
 import { McpUserWriteController, McpUserWriteSessionGuard } from './mcp/user-operations/write.controller';
 import { UserMcpWriteService } from './mcp/user-operations/write-service';
 import { UserMcpWriteBridge } from './mcp/user-operations/write-bridge';
@@ -672,6 +675,9 @@ const schedulerProviders = useInMemoryTestInfra
     CurrentUserSubscriptionFeedResolver,
     CurrentUserDefaultRedirectResolver,
     CurrentUserMyDayResolver,
+    ScheduleRecoveryResolver,
+    ScheduleImpactResolver,
+    EventCancellationResolver,
     SportsTournamentMutationsResolver,
     SportsTeamMutationsResolver,
     SportsMatchAdminMutationsResolver,

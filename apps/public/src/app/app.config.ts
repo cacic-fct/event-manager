@@ -29,6 +29,7 @@ import { CacicAccountPrivacyService, provideCacicAccountPrivacy } from '@cacic-f
 import { AnalyticsService } from './analytics/analytics.service';
 import { OnlineAttendanceCoordinatorService } from './attendance/self-registration/coordinator.service';
 import { RequiredSubscriptionFormInterruptionFlow } from './forms/required-subscription-form-interruption.flow';
+import { ScheduleInterruptionFlow } from './my-day/schedule-interruption.flow';
 import { ImageLicenseAgreementInterruptionFlow } from './events/image-license-agreement-interruption.flow';
 import { InterruptionCoordinatorService } from './interruption/interruption-coordinator.service';
 import { provideInterruptionFlow } from './interruption/interruption-flow';
@@ -130,6 +131,7 @@ export const appConfig: ApplicationConfig = {
     provideInterruptionFlow(DefaultRedirectOnTabEntryService),
     provideInterruptionFlow(OnlineAttendanceCoordinatorService),
     provideInterruptionFlow(SportsAutorouteInterruptionFlow),
+    provideInterruptionFlow(ScheduleInterruptionFlow),
     provideInterruptionFlow(ImageLicenseAgreementInterruptionFlow),
     provideInterruptionFlow(RequiredSubscriptionFormInterruptionFlow),
     provideCloudflareTurnstile({

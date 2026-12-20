@@ -1,0 +1,125 @@
+:host {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+header,
+h3,
+.options a {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+header {
+  gap: 1rem;
+}
+lib-twemoji {
+  --twemoji-size: 3rem;
+}
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h2 {
+  font: var(--mat-sys-headline-small);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+header p {
+  font: var(--mat-sys-title-medium);
+  color: var(--mat-sys-on-surface-variant);
+  margin-top: 0.2rem;
+}
+
+h3 {
+  font: var(--mat-sys-title-medium);
+  font-weight: 600;
+}
+.times:empty {
+  display: none;
+}
+.times,
+.options {
+  border-radius: 1rem;
+  background: var(--mat-sys-surface-container-low);
+  overflow: hidden;
+}
+
+.time-row {
+  display: grid;
+  grid-template-columns: 5.2rem minmax(0, 1fr);
+  align-items: center;
+  padding: 1rem;
+}
+
+.time-row > span {
+  font: var(--mat-sys-label-large);
+}
+.previous,
+.hint {
+  color: var(--mat-sys-on-surface-variant);
+}
+.current > span,
+.options small {
+  color: var(--mat-sys-primary);
+}
+.time-row + .time-row,
+.options a + a {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.conflicts,
+.choices,
+.options a > span {
+  display: grid;
+  gap: 0.75rem;
+}
+.conflicts h3 {
+  color: var(--mat-sys-error);
+}
+.conflicts app-schedule-session {
+  padding-inline-start: 0.1rem;
+}
+.options a {
+  padding: 1rem;
+  text-decoration: none;
+  color: inherit;
+}
+.options a > span {
+  flex: 1;
+  min-width: 0;
+}
+.options mat-icon {
+  flex: none;
+  color: var(--mat-sys-primary);
+}
+.options a:hover {
+  background: var(--mat-sys-surface-container);
+}
+.options a:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -3px;
+}
+.hint {
+  font: var(--mat-sys-body-medium);
+}
+button,
+:host > a {
+  min-height: 46px;
+}
+@media (max-width: 360px) {
+  .time-row {
+    grid-template-columns: 1fr;
+    gap: 0.3rem;
+  }
+}
+.next-step {
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-label-large);
+}

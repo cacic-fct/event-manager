@@ -368,6 +368,33 @@ export class NovuNotificationsService {
     });
   }
 
+  async notifyScheduleChange(input: {
+    eventId: string;
+    eventName: string;
+    revision: string;
+    canceled: boolean;
+    recipient: NotificationRecipient;
+  }): Promise<boolean> {
+    const secretKey = this.transport.secretKey();
+    if (!secretKey) return false;
+    const title = input.canceled ? 'Atividade cancelada' : 'Mudança de horário';
+    const actionUrl = '/app/schedule-changes?atividade=' + encodeURIComponent(input.eventId);
+    return this.transport.trigger(secretKey, {
+      name: NOVU_WORKFLOW_IDENTIFIERS.eventScheduleChanged,
+      to: input.recipient,
+      transactionId: `schedule:${input.eventId}:${input.revision}:${input.recipient.subscriberId}`,
+      payload: {
+        title,
+        subject: title,
+        body: input.eventName,
+        actionLabel: 'Conferir mudança',
+        actionUrl,
+        redirectUrl: actionUrl,
+      },
+      overrides: { webPush: { data: { url: actionUrl } } },
+    });
+  }
+
   async notifyEventSubscriberInformation(input: {
     eventId: string;
     eventName: string;

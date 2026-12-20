@@ -131,7 +131,11 @@ const EVENT_GROUP_SELECT = {
   updatedById: true,
 } satisfies Prisma.EventGroupSelect;
 
+// Cancellation archives the public listing but retains the administrative editor.
+const EDITABLE_EVENT = { OR: [{ deletedAt: null }, { canceledAt: { not: null } }] } satisfies Prisma.EventWhereInput;
+
 const EVENT_BASE_SELECT = {
+  canceledAt: true,
   audience: true,
   audienceCourseCodes: true,
   id: true,
@@ -195,6 +199,7 @@ const EVENT_BASE_SELECT = {
 } satisfies Prisma.EventSelect;
 
 const EVENT_AUDIT_SELECT = {
+  canceledAt: true,
   audience: true,
   audienceCourseCodes: true,
   audienceInvitations: { select: { personId: true } },
@@ -358,11 +363,12 @@ export class EventsResolver {
     isInMajorEvent?: boolean,
     @Args('skip', { type: () => Int, nullable: true }) skip?: number,
     @Args('take', { type: () => Int, nullable: true }) take?: number,
+    @Args('includeCanceled', { type: () => Boolean, nullable: true }) includeCanceled?: boolean,
   ) {
     const pagination = resolvePagination(skip, take);
-    const where: Prisma.EventWhereInput = {
-      deletedAt: null,
-    };
+    const where: Prisma.EventWhereInput = includeCanceled
+      ? { OR: [{ deletedAt: null }, { canceledAt: { not: null } }] }
+      : { deletedAt: null };
     const accessibleTargets = await this.authorizationPolicy.accessibleEventTargets(
       this.getUser(context),
       Permission.Event.Read,
@@ -403,7 +409,12 @@ export class EventsResolver {
 
     let prioritizedIds: string[] = [];
     if (normalizedQuery) {
-      if (this.typesenseSearch.isEnabled() && !accessibleTargets && this.canUseAudienceUnscopedSearch()) {
+      if (
+        !includeCanceled &&
+        this.typesenseSearch.isEnabled() &&
+        !accessibleTargets &&
+        this.canUseAudienceUnscopedSearch()
+      ) {
         const searchResult = await this.typesenseSearch.searchEvents(
           normalizedQuery,
           pagination.skip + pagination.take,
@@ -451,7 +462,7 @@ export class EventsResolver {
     const event = await this.prisma.event.findFirst({
       where: {
         id,
-        deletedAt: null,
+        ...EDITABLE_EVENT,
       },
       select: EVENT_DETAIL_SELECT,
     });
@@ -576,9 +587,10 @@ export class EventsResolver {
   ) {
     const user = this.getUser(context);
     await this.assertEventUpdateRelationPermissions(id, input, user);
-    await this.frozenResources.assertEventUpdateMutable(id, input, user);
+    await this.frozenResources.assertEventUpdateMutable(id, input, user, true);
     const { publishAfterUpdate = false, ...eventInput } = withoutAudienceInput(input);
     let audienceChange: AudienceChange | undefined;
+    let rescheduled = false;
     const certificateInput = await this.normalizeEventCertificateInput(eventInput, id);
     const normalizedInput = normalizeEventLocation(normalizeEventLivestreamFields(certificateInput));
     const event = await this.prisma.$transaction(async (tx) => {
@@ -587,16 +599,19 @@ export class EventsResolver {
       } else {
         await tx.$executeRaw`
           SELECT "id" FROM "events"
-          WHERE "id" = ${id} AND "deletedAt" IS NULL
+          WHERE "id" = ${id} AND ("deletedAt" IS NULL OR "canceledAt" IS NOT NULL)
           FOR UPDATE
         `;
       }
       const previousEvent = await tx.event.findFirst({
-        where: { id, deletedAt: null },
+        where: { id, ...EDITABLE_EVENT },
         select: EVENT_AUDIT_SELECT,
       });
       if (!previousEvent) {
         throw new NotFoundException(`Event ${id} was not found.`);
+      }
+      if (previousEvent.canceledAt && publishAfterUpdate) {
+        throw new BadRequestException('Não é possível publicar um evento cancelado.');
       }
       assertEventLocation(normalizedInput, previousEvent);
       await this.sportsBackingLifecycle.assertEventUpdateAllowed(tx, id, {
@@ -613,10 +628,10 @@ export class EventsResolver {
         user?.sub,
       );
       const updatedCount = await tx.event.updateMany({
-        where: { id, deletedAt: null },
+        where: { id, ...EDITABLE_EVENT },
         data: {
           ...normalizedInput,
-          ...this.buildPublicationUpdate(previousEvent, user, publishAfterUpdate),
+          ...(previousEvent.canceledAt ? {} : this.buildPublicationUpdate(previousEvent, user, publishAfterUpdate)),
         },
       });
       if (updatedCount.count !== 1) {
@@ -647,11 +662,19 @@ export class EventsResolver {
       ) {
         await this.attendanceCategories.refreshForEvent(id, tx);
       }
-      const updated = await tx.event.findUniqueOrThrow({ where: { id, deletedAt: null }, select: EVENT_DETAIL_SELECT });
+      const updated = await tx.event.findUniqueOrThrow({
+        where: { id, ...EDITABLE_EVENT },
+        select: EVENT_DETAIL_SELECT,
+      });
       const updatedAudit = await tx.event.findUniqueOrThrow({
-        where: { id, deletedAt: null },
+        where: { id, ...EDITABLE_EVENT },
         select: EVENT_AUDIT_SELECT,
       });
+      rescheduled =
+        !previousEvent.canceledAt &&
+        previousEvent.publicationState === 'PUBLISHED' &&
+        updated.publicationState === 'PUBLISHED' &&
+        (+previousEvent.startDate !== +updated.startDate || +previousEvent.endDate !== +updated.endDate);
       if (publishAfterUpdate) {
         const publicationTarget = await tx.event.findUniqueOrThrow({ where: { id }, select: PUBLICATION_EVENT_SELECT });
         assertAudiencePublicationReady(publicationTarget);
@@ -675,6 +698,14 @@ export class EventsResolver {
             majorEventId: updatedAudit.majorEventId,
             eventGroupId: updatedAudit.eventGroupId,
           },
+          // A participant may enroll between two schedule edits within the normal audit squash window.
+          ...(+previousEvent.startDate !== +updatedAudit.startDate ||
+          +previousEvent.endDate !== +updatedAudit.endDate ||
+          previousEvent.locationName !== updatedAudit.locationName ||
+          previousEvent.locationDescription !== updatedAudit.locationDescription ||
+          previousEvent.isVirtual !== updatedAudit.isVirtual
+            ? { squashWindowMs: 0 }
+            : {}),
           summary: 'Evento atualizado.',
         },
         tx,
@@ -706,6 +737,11 @@ export class EventsResolver {
       return updated;
     });
     if (event) {
+      if (event.canceledAt) {
+        await this.postCommitEffects.syncEvent(id);
+        return event;
+      }
+      if (rescheduled) await this.postCommitEffects.scheduleChanged?.(event.id, event.updatedAt, 'RESCHEDULED');
       if (audienceChange) {
         await this.audienceInvitations.notifyInvited(
           { type: 'EVENT', id: event.id, name: event.name },
@@ -1010,7 +1046,7 @@ export class EventsResolver {
     const currentEvent = await this.prisma.event.findFirst({
       where: {
         id,
-        deletedAt: null,
+        ...EDITABLE_EVENT,
       },
       select: {
         majorEventId: true,
@@ -1065,7 +1101,7 @@ export class EventsResolver {
         ? await this.prisma.event.findFirst({
             where: {
               id: eventId,
-              deletedAt: null,
+              ...EDITABLE_EVENT,
             },
             select: {
               eventGroupId: true,

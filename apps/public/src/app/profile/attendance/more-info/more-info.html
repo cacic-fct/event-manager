@@ -229,9 +229,13 @@
     <h2>{{ eventsHeading }}</h2>
     <ng-container [ngTemplateOutlet]="eventRows" [ngTemplateOutletContext]="{ $implicit: events }" />
   </section>
-  } } @if (otherEvents.length) {
+  } } @let canceled = detail.targetType === 'major-event' && hasSubscription() ? detail.canceledEvents : []; @if
+  (otherEvents.length || canceled?.length) {
   <section class="detail-section">
     <h2>Outros eventos</h2>
+    @for (event of canceled; track event.id) {
+    <div class="canceled-session"><app-schedule-session [event]="event" /><strong>Cancelado</strong></div>
+    }
     <ng-container [ngTemplateOutlet]="eventRows" [ngTemplateOutletContext]="{ $implicit: otherEvents }" />
   </section>
   } } }

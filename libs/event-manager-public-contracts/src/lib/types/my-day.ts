@@ -71,9 +71,48 @@ export interface CurrentUserMyDay {
   selectedDate: string;
   minimumDate: string;
   hasContent: boolean;
+  changes?: ScheduleChange[];
   currentEvent?: MyDayEvent | null;
   nextEvent?: MyDayEvent | null;
   laterEvents: MyDayEvent[];
   attention: MyDayAttentionItem[];
   weather: MyDayWeatherAlert[];
+}
+
+export interface ScheduleSession {
+  emoji?: string | null;
+  id: string;
+  name: string;
+  startDate?: DateTimeString | null;
+  endDate?: DateTimeString | null;
+  locationName?: string | null;
+}
+
+export interface ScheduleChange {
+  revision: string;
+  reviewed: boolean;
+  previousName?: string | null;
+  replacementId?: string | null;
+  kind: 'REPLACED' | 'MOVED' | 'CANCELED' | 'UNAVAILABLE' | 'LOCATION';
+  event: ScheduleSession;
+  previousStart?: DateTimeString | null;
+  previousEnd?: DateTimeString | null;
+  previousLocation?: string | null;
+  majorEventId?: string | null;
+  ranked: boolean;
+  confirmed: boolean;
+  restriction?: string | null;
+  conflicts: ScheduleSession[];
+}
+
+export interface ScheduleAlternative {
+  name: string;
+  events: ScheduleSession[];
+}
+
+export interface ScheduleSwitchReview {
+  revision: string;
+  leaving: ScheduleSession[];
+  joining: ScheduleSession[];
+  ranked: boolean;
 }

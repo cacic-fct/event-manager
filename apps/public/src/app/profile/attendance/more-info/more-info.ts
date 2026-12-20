@@ -25,6 +25,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
+import { ScheduleSessionComponent } from '../../../my-day/schedule-session.component';
 import { MatListModule } from '@angular/material/list';
 import { PageProgress } from '../../../shared/page-progress';
 import { ParticipationStatusIcons } from '../../../shared/participation-status-icons';
@@ -107,6 +108,7 @@ const PRIZE_DRAW_RECONNECT_MAX_DELAY_MS = 30_000;
     MatDialogModule,
     MatIconModule,
     MatListModule,
+    ScheduleSessionComponent,
     PageProgress,
     ParticipationStatusIcons,
     MatToolbarModule,
