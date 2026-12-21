@@ -1,4 +1,4 @@
-import { Component, computed, inject, viewChild } from '@angular/core';
+import { afterRenderEffect, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -15,24 +15,30 @@ import { requiresSwitch, ScheduleSwitchService } from './schedule-switch';
   template: `
     <main>
       <h1 [class.visually-hidden]="pending()">Mudanças na programação</h1>
+      @if (staleReview()) {
+        <p role="status">A programação mudou. Confira o aviso atualizado antes de confirmar a leitura.</p>
+      }
       @if (remaining() > 1) {
         <p class="count">{{ remaining() }} mudanças para conferir</p>
       }
       @if (!network.isOnline()) {
         <p>Conecte-se para conferir as mudanças.</p>
-        <a mat-button routerLink="/menu">Voltar ao menu</a>
+        <a #afterReview mat-button routerLink="/menu">Voltar ao menu</a>
       } @else if (changes.isLoading()) {
         <mat-progress-bar mode="indeterminate" aria-label="Conferindo inscrições" />
       } @else if (changes.error()) {
         <p role="alert">Não foi possível carregar as mudanças.</p>
-        <button mat-button (click)="changes.reload()">Tentar novamente</button>
+        <button #afterReview mat-button (click)="reloadChanges(staleReview())">Tentar novamente</button>
         <a mat-button routerLink="/menu" (click)="defer()">Voltar ao menu</a>
       } @else if (pending(); as change) {
         @if (requiresSwitch(change)) {
           <app-schedule-change [change]="change" />
         } @else {
           @for (notice of unreviewed(); track notice.revision) {
-            <app-schedule-change [change]="notice" (reviewed)="changes.reload()" />
+            <app-schedule-change
+              [change]="notice"
+              (reviewed)="reloadChanges(false)"
+              (staleReview)="reloadChanges(true)" />
           }
         }
         @if (!requiresSwitch(change)) {
@@ -45,7 +51,7 @@ import { requiresSwitch, ScheduleSwitchService } from './schedule-switch';
         @for (item of history(); track item.event.id) {
           <app-schedule-change [change]="item" />
         }
-        <a mat-flat-button routerLink="/menu">Continuar</a>
+        <a #afterReview mat-flat-button routerLink="/menu">Continuar</a>
       }
     </main>
   `,
@@ -97,6 +103,9 @@ export class ScheduleChangesPage {
   private readonly auth = inject(AuthService);
   readonly requiresSwitch = requiresSwitch;
   private readonly current = viewChild(ScheduleChangeComponent);
+  private readonly afterReview = viewChild<unknown, ElementRef<HTMLElement>>('afterReview', { read: ElementRef });
+  private readonly focusAfterReload = signal(false);
+  readonly staleReview = signal(false);
   readonly canDefer = computed(() => {
     const options = this.current()?.options;
     return Boolean(options?.error()) || (options?.status() === 'resolved' && !options.value()?.length);
@@ -123,4 +132,23 @@ export class ScheduleChangesPage {
   readonly pending = computed(
     () => this.unreviewed().find((item) => this.api.needsSwitch(item)) ?? this.unreviewed()[0],
   );
+
+  constructor() {
+    afterRenderEffect({
+      write: () => {
+        if (!this.focusAfterReload() || (this.network.isOnline() && this.changes.isLoading())) return;
+        const target = this.afterReview()?.nativeElement ?? this.current()?.heading().nativeElement;
+        if (target) {
+          target.focus();
+          this.focusAfterReload.set(false);
+        }
+      },
+    });
+  }
+
+  reloadChanges(stale: boolean) {
+    this.staleReview.set(stale);
+    this.focusAfterReload.set(true);
+    this.changes.reload();
+  }
 }

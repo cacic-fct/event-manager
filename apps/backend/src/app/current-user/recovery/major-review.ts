@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { EventRecord } from '../selects';
+import { ensureTierEventLimits, type PriceTierEventPolicy } from '../major-events/tier-event-policy';
 import { overlaps, requireChange, session, sessionSelect, switchReview } from './changes';
 
 export async function majorReview(
@@ -10,10 +11,11 @@ export async function majorReview(
   sourceId: string,
   now: Date,
   ranked: boolean,
-  allocation: string[],
+  allocate: (preserved: ReadonlyArray<{ id: string; type: string }>) => Promise<string[]>,
   selected: EventRecord[],
   selectableIds: ReadonlySet<string>,
   subscription: { id: string; updatedAt: Date; paymentTier: string | null },
+  policy: PriceTierEventPolicy,
 ) {
   await requireChange(tx, personId, sourceId, majorEventId, now);
   const current = await tx.event.findMany({
@@ -43,7 +45,13 @@ export async function majorReview(
       (event.startDate <= now || event.attendances.length || (!event.deletedAt && !selectableIds.has(event.id))),
   );
   const preservedIds = preserved.map((event) => event.id);
+  const allocation = await allocate(preserved);
   const nextIds = new Set([...allocation, ...preservedIds]);
+  const effectiveEvents = new Map([...selected, ...preserved].map((event) => [event.id, event]));
+  ensureTierEventLimits(
+    policy,
+    [...effectiveEvents.values()].filter((event) => nextIds.has(event.id)),
+  );
   const leaving = previous.filter((event) => !nextIds.has(event.id));
   const joining = selected.filter((event) => nextIds.has(event.id) && !previousIds.has(event.id));
   const newSeats = joining.filter((event) => !ownedIds.has(event.id));
@@ -93,5 +101,5 @@ export async function majorReview(
       preservedIds,
     ],
   );
-  return { review, previousIds: [...previousIds], preservedIds };
+  return { review, previousIds: [...previousIds], preservedIds, allocation: [...nextIds] };
 }

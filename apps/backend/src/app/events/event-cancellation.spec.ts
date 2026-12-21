@@ -50,6 +50,7 @@ function fixture() {
       update: jest.fn(),
     },
     eventScheduleNotificationOutbox: { create: jest.fn() },
+    majorEventSubscription: { findMany: jest.fn(), updateMany: jest.fn() },
     eventSubscription: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     majorEventSubscriptionEventSelection: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   };
@@ -169,6 +170,32 @@ describe('canceling an activity', () => {
     await expect(cancellationPlan(tx as never, 'source', 'source')).rejects.toThrow('outro evento');
     Object.assign(destination, { eventGroupId: 'different' });
     await expect(cancellationPlan(tx as never, 'source', 'target')).rejects.toThrow('mesmo grupo');
+  });
+
+  it('keeps cancellation history for automatic participants without a seat or selection', async () => {
+    const { resolver, tx, source } = fixture();
+    Object.assign(source, { autoSubscribe: true, majorEventId: 'major' });
+    tx.majorEventSubscription.findMany.mockResolvedValue([{ personId: 'automatic' }]);
+
+    const plan = await resolver.previewEventCancellation({}, 'source');
+    expect(plan).toMatchObject({ total: 5, moving: 0, blocked: [{ reason: 'Sem substituto', count: 5 }] });
+    expect(tx.majorEventSubscription.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          majorEventId: 'major',
+          personId: { notIn: expect.arrayContaining(['p1', 'p2', 'p3', 'p4']) },
+          subscriptionStatus: { in: ['WAITING_RECEIPT_UPLOAD', 'RECEIPT_UNDER_REVIEW', 'CONFIRMED'] },
+        }),
+      }),
+    );
+    await resolver.cancelEvent({}, 'source', plan.revision);
+    expect(tx.majorEventSubscription.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ personId: { in: expect.arrayContaining(['automatic']) } }),
+        data: { canceledEventIds: { push: 'source' } },
+      }),
+    );
+    expect(tx.eventSubscription.updateMany).not.toHaveBeenCalled();
   });
 });
 

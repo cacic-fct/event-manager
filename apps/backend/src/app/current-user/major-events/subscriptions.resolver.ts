@@ -786,17 +786,6 @@ export class CurrentUserMajorEventSubscriptionsResolver {
         ) {
           throw new BadRequestException('A troca exige uma inscrição confirmada na mesma faixa.');
         }
-        reviewedAllocation =
-          isRankedSubscription && desiredCounts
-            ? await this.resolveRankedConfirmationEventIds(
-                tx,
-                person.id,
-                selectedEventIds,
-                selectedEventsById,
-                desiredCounts,
-                tierEventPolicy,
-              )
-            : selectedEventIds;
         recovered = await majorReview(
           tx,
           person.id,
@@ -804,14 +793,27 @@ export class CurrentUserMajorEventSubscriptionsResolver {
           fromEventId,
           transactionNow,
           isRankedSubscription,
-          reviewedAllocation,
+          async (preserved) => {
+            if (!isRankedSubscription || !desiredCounts) return selectedEventIds;
+            const preservedIds = new Set(preserved.map((event) => event.id));
+            return this.resolveRankedConfirmationEventIds(
+              tx,
+              person.id,
+              selectedEventIds.filter((id) => !preservedIds.has(id)),
+              selectedEventsById,
+              this.majorEventSubscriptions.remainingRankedDesiredCounts(desiredCounts, tierEventPolicy, preserved),
+              tierEventPolicy,
+              new Set(transactionRequiredAutoSubscribeEventIds),
+            );
+          },
           transactionSelectedEvents,
           new Set(transactionEventsById.keys()),
           existingSubscription,
+          tierEventPolicy,
         );
         if (preview) return { review: recovered.review };
         checkReview(recovered.review, input.reviewRevision);
-        reviewedAllocation = [...new Set([...reviewedAllocation, ...recovered.preservedIds])];
+        reviewedAllocation = recovered.allocation;
         if (isRankedSubscription && input.confirmRankedSwap !== true) {
           throw new BadRequestException('Confirme a troca das vagas distribuídas por preferência.');
         }
@@ -1293,6 +1295,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
     selectedEventsById: Map<string, EventRecord>,
     desiredCounts: ReturnType<CurrentUserMajorEventSubscriptionService['resolveRankedDesiredCounts']>,
     tierPolicy?: PriceTierEventPolicy,
+    automaticEventIds?: ReadonlySet<string>,
   ): Promise<string[]> {
     const activeCounts = selectedEventIds.length
       ? await tx.eventSubscription.groupBy({
@@ -1320,7 +1323,7 @@ export class CurrentUserMajorEventSubscriptionsResolver {
         slots: event.slots,
         slotsAvailable:
           event.slots == null ? null : Math.max(event.slots - (activeCountByEventId.get(event.id) ?? 0), 0),
-        autoSubscribe: event.autoSubscribe,
+        autoSubscribe: automaticEventIds?.has(event.id) ?? event.autoSubscribe,
       }));
 
     const allocatedEventIds = this.majorEventSubscriptions.allocateRankedEventIds(

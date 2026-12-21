@@ -91,6 +91,9 @@ export class ScheduleImpactResolver {
       : await this.prisma.event.findFirst({ where: { ...where, id }, include: { eventGroup: true } });
     if (!original || (!group && !saved.length)) throw new NotFoundException('Programação indisponível.');
     const edit = group ? new EventUpdateInput() : (input as EventUpdateInput);
+    if ('eventGroup' in original && edit.eventGroupId && edit.eventGroupId !== original.eventGroupId) {
+      await this.policy.assertPermissions(user, [Permission.Event.Update], { eventGroupId: edit.eventGroupId });
+    }
     const proposed = saved.map((event) => ({
       ...event,
       startDate: edit.startDate ?? event.startDate,

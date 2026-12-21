@@ -1360,12 +1360,13 @@ function createUpsertTransaction(
 }
 
 describe('confirmed major-event schedule recovery', () => {
-  function setup(ranked: boolean) {
+  function setup(ranked: boolean, maxCoursesPerAttendee = 2) {
     const harness = createHarness();
     const major = majorEventRecord({
       rankedSubscriptionEnabled: ranked,
       isPaymentRequired: true,
       publicationState: 'PUBLISHED',
+      maxCoursesPerAttendee,
     });
     const subscription = {
       ...subscriptionRecord(major),
@@ -1376,6 +1377,7 @@ describe('confirmed major-event schedule recovery', () => {
     };
     const old = {
       ...eventRecord('old'),
+      type: 'MINICURSO',
       majorEvent: major,
       majorEventId: major.id,
       deletedAt: new Date(),
@@ -1384,7 +1386,7 @@ describe('confirmed major-event schedule recovery', () => {
       publicationState: 'PUBLISHED',
       majorEventSelections: [{ subscription, createdAt: new Date(Date.now() - 5000) }],
     };
-    const event = eventRecord('new');
+    const event = { ...eventRecord('new'), type: 'MINICURSO' };
     const completed = {
       ...old,
       id: 'completed',
@@ -1396,15 +1398,16 @@ describe('confirmed major-event schedule recovery', () => {
       ...createUpsertTransaction(major, event, subscription),
       auditLogEntry: { findMany: jest.fn().mockResolvedValue([]) },
     };
+    const selectable = [event];
     tx.event.findMany
       .mockReset()
       .mockImplementation(({ select }: { select: Record<string, unknown> }) =>
-        select['attendances'] ? [old, completed] : select['subscriptions'] ? [old] : [event],
+        select['attendances'] ? [old, completed] : select['subscriptions'] ? [old] : selectable,
       );
     tx.majorEventSubscription.findFirst.mockReset().mockResolvedValue(subscription);
     tx.majorEventSubscriptionEventSelection.findMany.mockResolvedValue([{ eventId: 'old' }, { eventId: 'completed' }]);
     harness.prisma.majorEvent.findFirst.mockResolvedValue(major);
-    harness.prisma.event.findMany.mockResolvedValue([event]);
+    harness.prisma.event.findMany.mockResolvedValue(selectable);
     harness.prisma.$transaction.mockImplementation((operation: (transaction: unknown) => Promise<unknown>) =>
       operation(tx),
     );
@@ -1412,11 +1415,21 @@ describe('confirmed major-event schedule recovery', () => {
       amountPaid: 4500,
       paymentTier: 'student',
     });
-    harness.majorEventSubscriptions.resolveRankedDesiredCounts.mockReturnValue({ desiredCourses: 1 });
-    harness.majorEventSubscriptions.allocateRankedEventIds.mockReturnValue(['new']);
+    harness.majorEventSubscriptions.resolveRankedDesiredCounts.mockReturnValue({
+      desiredCourses: 2,
+      desiredLectures: 0,
+      desiredUncategorized: 0,
+    });
+    const allocator = new CurrentUserMajorEventSubscriptionService(harness.prisma as never, harness.mapper as never);
+    harness.majorEventSubscriptions.allocateRankedEventIds.mockImplementation(
+      allocator.allocateRankedEventIds.bind(allocator),
+    );
+    Object.assign(harness.majorEventSubscriptions, {
+      remainingRankedDesiredCounts: allocator.remainingRankedDesiredCounts.bind(allocator),
+    });
     harness.majorEventSubscriptions.resolveNextSubscriptionStatus.mockReturnValue('WAITING_RECEIPT_UPLOAD');
     const input = { majorEventId: major.id, fromEventId: 'old', selectedEventIds: ['new'], paymentTier: 'student' };
-    return { ...harness, input, tx, old, event };
+    return { ...harness, input, tx, old, event, selectable };
   }
 
   it.each([false, true])(
@@ -1450,6 +1463,30 @@ describe('confirmed major-event schedule recovery', () => {
       );
     },
   );
+
+  it('rejects a regular swap when the completed course uses the remaining quota', async () => {
+    const { resolver, input, tx } = setup(false, 1);
+    await expect(resolver.reviewMajorSwitch(input, {})).rejects.toThrow('limite');
+    await expect(resolver.upsertCurrentUserMajorEventSubscription(input, {})).rejects.toThrow('limite');
+    expect(tx.eventSubscription.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('reduces the ranked quota before allocating new seats', async () => {
+    const { resolver, input, event, selectable, majorEventSubscriptions } = setup(true);
+    selectable.push({
+      ...event,
+      id: 'second',
+      startDate: event.endDate,
+      endDate: new Date(+event.endDate + 3600000),
+    });
+    const review = await resolver.reviewMajorSwitch({ ...input, selectedEventIds: ['new', 'second'] }, {});
+    expect(review.joining.map(({ id }) => id)).toEqual(['new']);
+    expect(majorEventSubscriptions.allocateRankedEventIds).toHaveBeenCalledWith(
+      expect.any(Array),
+      { desiredCourses: 1, desiredLectures: 0, desiredUncategorized: 0 },
+      expect.any(Object),
+    );
+  });
 
   it('refuses a tier change, stale review and a replacement that lost capacity', async () => {
     const { resolver, tx, input, event, majorEventSubscriptions } = setup(false);

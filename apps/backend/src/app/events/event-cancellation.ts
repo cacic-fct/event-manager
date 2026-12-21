@@ -7,6 +7,7 @@ import { activeParents, sessionSelect } from '../current-user/recovery/changes';
 import { MAJOR_EVENT_BASE_SELECT } from '../current-user/selects';
 import { ensureTierAllowsEventIds, resolvePriceTierEventPolicy } from '../current-user/major-events/tier-event-policy';
 import { PUBLIC_REGULAR_EVENT_WHERE } from '../public-events/models';
+import { ACTIVE_MAJOR_EVENT_REGISTRATION_STATUSES } from './attendance-eligibility';
 
 @ObjectType()
 export class CancellationBlock {
@@ -102,6 +103,7 @@ export async function cancellationPlan(
     where: { id, deletedAt: null, sportsMatch: { is: null } },
     select: {
       ...activity,
+      autoSubscribe: true,
       publicationState: true,
       subscriptions: { where: { deletedAt: null, person: { deletedAt: null } }, select: attendee },
       majorEventSelections: {
@@ -153,6 +155,21 @@ export async function cancellationPlan(
       ranked: sub.subscriptionFlow === 'RANKED_VOTING',
     });
   }
+  const automaticParticipants =
+    source.autoSubscribe && source.majorEventId
+      ? await tx.majorEventSubscription.findMany({
+          where: {
+            majorEventId: source.majorEventId,
+            deletedAt: null,
+            person: { deletedAt: null },
+            personId: { notIn: [...registrations.keys()] },
+            subscriptionStatus: { in: [...ACTIVE_MAJOR_EVENT_REGISTRATION_STATUSES] },
+          },
+          select: { personId: true },
+          distinct: ['personId'],
+          orderBy: { personId: 'asc' },
+        })
+      : [];
   const destination = replacementId
     ? await tx.event.findFirst({
         where: { id: replacementId, AND: [PUBLIC_REGULAR_EVENT_WHERE, activeParents] },
@@ -274,6 +291,15 @@ export async function cancellationPlan(
       return null;
     },
   );
+  if (automaticParticipants.length) {
+    const reason = destination ? 'Inscrição automática sem vaga registrada' : 'Sem substituto';
+    const existingBlock = blocked.find((block) => block.reason === reason);
+    if (existingBlock) {
+      existingBlock.count += automaticParticipants.length;
+    } else {
+      blocked.push({ reason, count: automaticParticipants.length });
+    }
+  }
   const revision = createHash('sha256')
     .update(
       JSON.stringify([
@@ -285,6 +311,7 @@ export async function cancellationPlan(
         forceSlots,
         capacity,
         registrations.size,
+        automaticParticipants,
         moving,
         blocked,
       ]),
@@ -295,9 +322,10 @@ export async function cancellationPlan(
     name: source.name,
     replacementName: destination?.name,
     replacementStart: destination?.startDate,
-    total: registrations.size,
+    total: registrations.size + automaticParticipants.length,
     moving: moving.length,
     blocked,
   };
-  return { preview, moving, source, destination, majorId, participantIds: [...registrations.keys()] };
+  const participantIds = [...registrations.keys(), ...automaticParticipants.map(({ personId }) => personId)];
+  return { preview, moving, source, destination, majorId, participantIds };
 }

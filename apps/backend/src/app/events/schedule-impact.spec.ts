@@ -74,6 +74,27 @@ describe('schedule impact', () => {
     expect(db.event.findMany).not.toHaveBeenCalled();
   });
 
+  it('requires permission on a proposed group before loading its certificate settings', async () => {
+    const policy = {
+      assertPermissions: jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new ForbiddenException()),
+      accessibleEventTargets: jest.fn().mockResolvedValue(null),
+    };
+    const target = event('a', 10);
+    const db = {
+      event: {
+        findFirst: jest.fn().mockResolvedValue({ ...target, eventGroup: null }),
+        findMany: jest.fn().mockResolvedValue([target]),
+      },
+      eventGroup: { findFirst: jest.fn() },
+    };
+    const resolver = new ScheduleImpactResolver(db as never, policy as never);
+    await expect(resolver.previewEventImpact('a', { eventGroupId: 'outside' }, {})).rejects.toThrow(ForbiddenException);
+    expect(policy.assertPermissions).toHaveBeenLastCalledWith(undefined, [Permission.Event.Update], {
+      eventGroupId: 'outside',
+    });
+    expect(db.eventGroup.findFirst).not.toHaveBeenCalled();
+  });
+
   it('filters scopes before comparing, separates pending selections and suppresses restricted speakers', async () => {
     const scope = { eventIds: new Set(['a', 'b']), eventGroupIds: new Set(), majorEventIds: new Set() };
     const policy = {

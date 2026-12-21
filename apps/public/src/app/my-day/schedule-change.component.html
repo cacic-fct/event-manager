@@ -2,7 +2,7 @@
 <header>
   <lib-twemoji [emoji]="item.event.emoji || '📅'" aria-hidden="true" />
   <div>
-    <h2>{{ labels[item.kind] }}</h2>
+    <h2 #heading tabindex="-1">{{ labels[item.kind] }}</h2>
     <p>{{ item.event.name }}</p>
   </div>
 </header>

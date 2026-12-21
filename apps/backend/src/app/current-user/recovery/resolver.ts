@@ -40,6 +40,8 @@ export class ScheduleRecoveryResolver {
     const actor = this.users.getAuthenticatedUser(context);
     const { id: personId } = await this.users.requireCurrentPerson(context);
     return runSerializablePrismaTransaction(this.prisma, async (tx) => {
+      // Serialize the review baseline with edits that update the event and its schedule audit.
+      await tx.$executeRaw`SELECT "id" FROM "events" WHERE "id" = ${eventId} FOR UPDATE`;
       const now = new Date();
       const changes = await scheduleChanges(tx, personId, now, actor.sub);
       const change = changes.find((item) => item.event.id === eventId && item.revision === revision);

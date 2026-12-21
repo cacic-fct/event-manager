@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PUBLIC_EVENT_WHERE, publicRegularSubscriptionEventWhere } from '../../public-events/models';
-import { currentUserAssociatedEventWhere } from '../events/map-event-ids';
+import { currentUserAssociatedEventWhere, currentUserSportsMatchWhere } from '../events/map-event-ids';
 import { MAJOR_EVENT_BASE_SELECT } from '../selects';
 import {
   ensureTierEventLimits,
@@ -50,6 +50,7 @@ export async function alternatives(
         subscriptions: { where: { personId, deletedAt: null }, select: { id: true } },
         lecturers: { where: { personId }, select: { personId: true } },
         attendanceCollectors: { where: { personId }, select: { personId: true } },
+        sportsMatch: { where: currentUserSportsMatchWhere(personId), select: { id: true } },
       },
     }),
     tx.event.findMany({
@@ -75,7 +76,8 @@ export async function alternatives(
     (event) =>
       (event.id !== source.id && (!source.eventGroupId || source.eventGroupId !== event.eventGroupId)) ||
       event.lecturers.length ||
-      event.attendanceCollectors.length,
+      event.attendanceCollectors.length ||
+      event.sportsMatch,
   );
   const events = policy ? getTierEligibleEvents(policy, available, groupPolicy) : available;
   const groups = new Map<string, typeof events>();
@@ -96,7 +98,11 @@ export async function alternatives(
           (event.subscriptionStartDate && event.subscriptionStartDate > now) ||
           (event.slots != null && event._count.subscriptions >= event.slots) ||
           retained.some((other) => {
-            const committed = other.subscriptions.length || other.lecturers.length || other.attendanceCollectors.length;
+            const committed =
+              other.subscriptions.length ||
+              other.lecturers.length ||
+              other.attendanceCollectors.length ||
+              other.sportsMatch;
             return committed && (other.id === event.id || overlaps(event, other));
           }),
       )

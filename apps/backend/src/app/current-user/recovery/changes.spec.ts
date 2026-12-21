@@ -82,9 +82,18 @@ describe('registration recovery', () => {
               id: 'busy',
               startDate: date(14),
               endDate: date(16),
-              subscriptions: [{ id: 'seat' }],
+              subscriptions: [],
               lecturers: [],
               attendanceCollectors: [],
+              sportsMatch: { id: 'match' },
+            },
+            {
+              ...source,
+              id: 'interest',
+              subscriptions: [],
+              lecturers: [],
+              attendanceCollectors: [],
+              sportsMatch: null,
             },
           ])
           .mockResolvedValueOnce([

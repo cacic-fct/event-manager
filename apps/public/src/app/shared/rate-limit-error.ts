@@ -22,6 +22,7 @@ export class RateLimitError extends Error {
 
 export class ForbiddenGraphqlError extends Error {}
 export class NotFoundGraphqlError extends Error {}
+export class ConflictGraphqlError extends Error {}
 export class GraphqlServiceError extends Error {
   constructor(
     message: string,
@@ -44,6 +45,9 @@ export function graphqlError(errors: readonly GraphqlErrorLike[]): Error {
   }
   if (status === 404) {
     return new NotFoundGraphqlError(message);
+  }
+  if (status === 409) {
+    return new ConflictGraphqlError(message);
   }
   if (status === 503) {
     return new GraphqlServiceError(message, 503);
