@@ -126,6 +126,7 @@ model Event {
   // Cancellations archive the event. The replacement is a historical reference.
   canceledAt         DateTime?
   replacementEventId String?
+  cancellationParticipants EventCancellationParticipant[]
   deletedAt DateTime?
 
   createdAt   DateTime @default(now())
@@ -241,10 +242,34 @@ model PublicationPreview {
 }
 
 model EventScheduleNotificationOutbox {
-  eventId  String
+  eventId String
   revision DateTime
   canceled Boolean
 
   @@id([eventId, revision, canceled])
   @@index([revision])
+}
+
+model EventScheduleDeliveryOutbox {
+  eventId  String
+  revision DateTime
+  canceled Boolean
+  nextDispatchAt DateTime @default(now())
+  recipientSnapshot Boolean @default(false)
+  projectionEventIds String[] @default([])
+  formIds String[] @default([])
+
+  @@id([eventId, revision, canceled])
+  @@index([nextDispatchAt, revision])
+}
+
+model EventCancellationParticipant {
+  eventId String
+  personId String
+  reviewedAt DateTime?
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  person People @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, personId])
+  @@index([personId])
 }

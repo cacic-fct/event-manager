@@ -47,6 +47,27 @@ export class ScheduleRecoveryResolver {
       const change = changes.find((item) => item.event.id === eventId && item.revision === revision);
       if (!change) throw new ConflictException('A programação mudou. Atualize e confira novamente.');
       if (change.reviewed) return true;
+      if (change.cancellationSnapshot) {
+        await tx.eventCancellationParticipant.update({
+          where: { eventId_personId: { eventId, personId } },
+          data: { reviewedAt: now },
+        });
+        await this.audit.record(
+          {
+            actor,
+            entityId: eventId,
+            entityType: 'EVENT',
+            operation: 'UPDATE',
+            scope: { eventId, majorEventId: change.majorEventId },
+            before: { scheduleReviewed: false },
+            after: { scheduleReviewed: true },
+            squashWindowMs: 0,
+            summary: 'Participante conferiu o cancelamento na programação.',
+          },
+          tx,
+        );
+        return true;
+      }
       const data = { reviewedScheduleRevision: revision, reviewedScheduleAt: now };
       const enrollment = change.confirmed
         ? await tx.eventSubscription.findFirstOrThrow({

@@ -1,4 +1,6 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { activeParents } from '../current-user/recovery/changes';
+import { PUBLIC_REGULAR_EVENT_WHERE } from '../public-events/models';
 import { EventCancellationResolver } from './event-cancellation.resolver';
 import { cancellationPlan } from './event-cancellation';
 const { jest } = import.meta;
@@ -49,7 +51,9 @@ function fixture() {
       ]),
       update: jest.fn(),
     },
-    eventScheduleNotificationOutbox: { create: jest.fn() },
+    eventCancellationParticipant: { createMany: jest.fn() },
+    majorEvent: { findFirstOrThrow: jest.fn() },
+    eventScheduleDeliveryOutbox: { create: jest.fn() },
     majorEventSubscription: { findMany: jest.fn(), updateMany: jest.fn() },
     eventSubscription: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     majorEventSubscriptionEventSelection: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -110,7 +114,17 @@ describe('canceling an activity', () => {
         data: expect.objectContaining({ replacementEventId: 'target', canceledAt: expect.any(Date) }),
       }),
     );
-    expect(effects.syncEvents).toHaveBeenCalledWith(['source', 'target']);
+    expect(effects.requestScheduleNoticeFlush).toHaveBeenCalled();
+    expect(tx.eventScheduleDeliveryOutbox.create).toHaveBeenCalledWith({
+      data: {
+        eventId: 'source',
+        revision: expect.any(Date),
+        canceled: true,
+        recipientSnapshot: true,
+        projectionEventIds: ['source', 'target'],
+        formIds: [],
+      },
+    });
   });
 
   it('does not change the source when the reviewed capacity is stale or transfer permissions are denied', async () => {
@@ -175,10 +189,26 @@ describe('canceling an activity', () => {
   it('keeps cancellation history for automatic participants without a seat or selection', async () => {
     const { resolver, tx, source } = fixture();
     Object.assign(source, { autoSubscribe: true, majorEventId: 'major' });
-    tx.majorEventSubscription.findMany.mockResolvedValue([{ personId: 'automatic' }]);
+    tx.majorEvent.findFirstOrThrow.mockResolvedValue({
+      isPaymentRequired: true,
+      majorEventPrices: [
+        {
+          tiers: [
+            { name: 'open' },
+            { name: 'allowed', restrictEventSelection: true, allowedEventIds: ['source'] },
+            { name: 'excluded', restrictEventSelection: true, allowedEventIds: ['different-activity'] },
+          ],
+        },
+      ],
+    });
+    tx.majorEventSubscription.findMany.mockResolvedValue([
+      { personId: 'automatic', paymentTier: 'allowed' },
+      { personId: 'excluded', paymentTier: 'excluded' },
+      { personId: 'unrestricted', paymentTier: 'open' },
+    ]);
 
     const plan = await resolver.previewEventCancellation({}, 'source');
-    expect(plan).toMatchObject({ total: 5, moving: 0, blocked: [{ reason: 'Sem substituto', count: 5 }] });
+    expect(plan).toMatchObject({ total: 6, moving: 0, blocked: [{ reason: 'Sem substituto', count: 6 }] });
     expect(tx.majorEventSubscription.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -191,11 +221,58 @@ describe('canceling an activity', () => {
     await resolver.cancelEvent({}, 'source', plan.revision);
     expect(tx.majorEventSubscription.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ personId: { in: expect.arrayContaining(['automatic']) } }),
+        where: expect.objectContaining({ personId: { in: ['p4', 'p2', 'p1', 'p3', 'automatic', 'unrestricted'] } }),
         data: { canceledEventIds: { push: 'source' } },
       }),
     );
+    expect(tx.eventCancellationParticipant.createMany).toHaveBeenCalledWith({
+      data: ['p4', 'p2', 'p1', 'p3', 'automatic', 'unrestricted'].map((personId) => ({ eventId: 'source', personId })),
+    });
     expect(tx.eventSubscription.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('counts eligible automatic participants in an inherited group after registration closes', async () => {
+    const { tx, source } = fixture();
+    Object.assign(source, {
+      autoSubscribe: true,
+      eventGroupId: 'group',
+      eventGroup: { majorEventId: 'major' },
+      subscriptionEndDate: new Date('2000-01-01'),
+    });
+    const sibling = { id: 'sibling', eventGroupId: 'group', autoSubscribe: false };
+    tx.event.findMany.mockResolvedValueOnce([source, sibling]).mockResolvedValueOnce([source, sibling]);
+    tx.majorEvent.findFirstOrThrow.mockResolvedValue({
+      isPaymentRequired: true,
+      majorEventPrices: [
+        {
+          tiers: [
+            { name: 'allowed', restrictEventSelection: true, allowedEventIds: ['source', 'sibling'] },
+            { name: 'partial', restrictEventSelection: true, allowedEventIds: ['source'] },
+          ],
+        },
+      ],
+    });
+    tx.majorEventSubscription.findMany.mockResolvedValue([
+      { personId: 'automatic', paymentTier: 'allowed' },
+      { personId: 'excluded', paymentTier: 'partial' },
+    ]);
+
+    const plan = await cancellationPlan(tx as never, source.id);
+
+    expect(plan.preview.total).toBe(5);
+    expect(plan.participantIds).toContain('automatic');
+    expect(plan.participantIds).not.toContain('excluded');
+    expect(tx.event.findMany).toHaveBeenNthCalledWith(2, {
+      where: {
+        eventGroupId: 'group',
+        AND: [
+          activeParents,
+          PUBLIC_REGULAR_EVENT_WHERE,
+          { OR: [{ majorEventId: 'major' }, { eventGroup: { majorEventId: 'major', deletedAt: null } }] },
+        ],
+      },
+      select: { id: true, eventGroupId: true, autoSubscribe: true },
+    });
   });
 });
 

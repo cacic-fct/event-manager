@@ -19,3 +19,42 @@ ALTER TABLE "major_event_subscription_event_selections"
 -- Preserve the original activity after a transfer, including successive replacements.
 ALTER TABLE "major_event_subscriptions"
   ADD COLUMN "canceledEventIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+
+ALTER TABLE "event_subscriptions" ADD COLUMN "reviewedScheduleAt" TIMESTAMP(3);
+ALTER TABLE "major_event_subscription_event_selections" ADD COLUMN "reviewedScheduleAt" TIMESTAMP(3);
+
+CREATE TABLE "EventScheduleNotificationOutbox" (
+    "eventId" TEXT NOT NULL,
+    "revision" TIMESTAMP(3) NOT NULL,
+    "canceled" BOOLEAN NOT NULL,
+    CONSTRAINT "EventScheduleNotificationOutbox_pkey" PRIMARY KEY ("eventId", "revision", "canceled")
+);
+
+CREATE INDEX "EventScheduleNotificationOutbox_revision_idx" ON "EventScheduleNotificationOutbox"("revision");
+
+CREATE TABLE "EventScheduleDeliveryOutbox" (
+    "eventId" TEXT NOT NULL,
+    "revision" TIMESTAMP(3) NOT NULL,
+    "canceled" BOOLEAN NOT NULL,
+    "nextDispatchAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "recipientSnapshot" BOOLEAN NOT NULL DEFAULT FALSE,
+    "projectionEventIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+    "formIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+    CONSTRAINT "EventScheduleDeliveryOutbox_pkey" PRIMARY KEY ("eventId", "revision", "canceled")
+);
+
+CREATE INDEX "EventScheduleDeliveryOutbox_nextDispatchAt_revision_idx"
+    ON "EventScheduleDeliveryOutbox"("nextDispatchAt", "revision");
+
+CREATE TABLE "EventCancellationParticipant" (
+    "eventId" TEXT NOT NULL,
+    "personId" TEXT NOT NULL,
+    "reviewedAt" TIMESTAMP(3),
+    CONSTRAINT "EventCancellationParticipant_pkey" PRIMARY KEY ("eventId", "personId"),
+    CONSTRAINT "EventCancellationParticipant_eventId_fkey" FOREIGN KEY ("eventId")
+        REFERENCES "events"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "EventCancellationParticipant_personId_fkey" FOREIGN KEY ("personId")
+        REFERENCES "people"("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE INDEX "EventCancellationParticipant_personId_idx" ON "EventCancellationParticipant"("personId");

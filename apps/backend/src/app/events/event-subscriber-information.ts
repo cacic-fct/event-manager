@@ -2,6 +2,7 @@ import { type Prisma } from '@prisma/client';
 import { ACTIVE_MAJOR_EVENT_REGISTRATION_STATUSES } from './attendance-eligibility';
 
 export const EVENT_INFORMATION_QUEUE = 'event-subscriber-information';
+export const EVENT_SCHEDULE_QUEUE = 'event-schedule-change';
 export interface EventInformationJob {
   change?: 'RESCHEDULED' | 'CANCELED';
   eventId: string;
@@ -13,8 +14,11 @@ export function recordScheduleNotification(
   eventId: string,
   revision: Date,
   canceled: boolean,
+  projections?: { projectionEventIds: string[]; formIds: string[] },
 ) {
-  return tx.eventScheduleNotificationOutbox.create({ data: { eventId, revision, canceled } });
+  return tx.eventScheduleDeliveryOutbox.create({
+    data: { eventId, revision, canceled, ...(projections && { ...projections, recipientSnapshot: true }) },
+  });
 }
 
 /** Direct/group registrations and selected/automatic major-event registrations share this access rule. */

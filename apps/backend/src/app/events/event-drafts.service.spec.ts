@@ -63,7 +63,7 @@ describe('EventDraftsService', () => {
   ) {
     const tx = {
       $executeRaw: jest.fn(),
-      eventScheduleNotificationOutbox: { create: jest.fn() },
+      eventScheduleDeliveryOutbox: { create: jest.fn() },
       eventDraft: {
         create: jest.fn().mockResolvedValue(draftRecord),
         delete: jest.fn(),
@@ -330,7 +330,7 @@ describe('EventDraftsService', () => {
     const updateCall = tx.event.updateMany.mock.calls[0][0] as { data: { publishedAt: Date } };
     expect(updateCall.data.publishedAt).toBeInstanceOf(Date);
     expect(updateCall.data.publishedAt.getTime()).toBeGreaterThan(previousEvent.publishedAt.getTime());
-    expect(tx.eventScheduleNotificationOutbox.create).toHaveBeenCalledWith({
+    expect(tx.eventScheduleDeliveryOutbox.create).toHaveBeenCalledWith({
       data: { eventId: 'event-1', revision: updatedEvent.updatedAt, canceled: false },
     });
     expect(tx.eventDraft.delete).toHaveBeenCalledWith({ where: { id: 'draft-1' } });

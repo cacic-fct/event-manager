@@ -24,6 +24,12 @@ export const LGPD_ACCOUNT_USER_SELECT = {
   updatedAt: true,
 } satisfies Prisma.UserSelect;
 
+export const LGPD_EVENT_CANCELLATION_SELECT = {
+  eventId: true,
+  personId: true,
+  reviewedAt: true,
+} satisfies Prisma.EventCancellationParticipantSelect;
+
 export const LGPD_EVENT_SUBSCRIPTION_SELECT = {
   replacedEventId: true,
   replacedAt: true,

@@ -1,61 +1,30 @@
-import { Injectable, Logger, type MessageEvent } from '@nestjs/common';
-import { Observable, Subject } from 'rxjs';
-import { SseReplayService } from '../realtime/sse-replay.service';
+import { Injectable, type MessageEvent } from '@nestjs/common';
+import { filter, type Observable } from 'rxjs';
+import { RealtimeInvalidationService } from '../realtime/realtime-invalidation.service';
 
 @Injectable()
 export class EventFormResultEventsService {
-  private readonly logger = new Logger(EventFormResultEventsService.name);
-  private readonly resultSubjects = new Map<string, { subject: Subject<MessageEvent>; subscriberCount: number }>();
-
-  constructor(private readonly replay: SseReplayService) {}
+  constructor(private readonly realtime: RealtimeInvalidationService) {}
 
   watchResults(formId: string): Observable<MessageEvent> {
-    return new Observable<MessageEvent>((subscriber) => {
-      let entry = this.resultSubjects.get(formId);
-      if (!entry) {
-        entry = { subject: new Subject<MessageEvent>(), subscriberCount: 0 };
-        this.resultSubjects.set(formId, entry);
-      }
-      entry.subscriberCount += 1;
-      const subscription = entry.subject.subscribe(subscriber);
-
-      return () => {
-        subscription.unsubscribe();
-        const currentEntry = this.resultSubjects.get(formId);
-        if (currentEntry !== entry) {
-          return;
-        }
-        currentEntry.subscriberCount -= 1;
-        if (currentEntry.subscriberCount === 0) {
-          currentEntry.subject.complete();
-          this.resultSubjects.delete(formId);
-        }
-      };
-    });
+    return this.realtime.watch(this.scope(formId)).pipe(filter((event) => event.type === 'message'));
   }
 
-  async emitResultsDeltas(formIds: readonly string[]): Promise<void> {
+  async emitResultsDeltas(formIds: readonly string[], options?: { throwOnError?: boolean }): Promise<void> {
     for (const formId of [...new Set(formIds)]) {
-      await this.emitResultsDelta(formId);
+      await this.emitResultsDelta(formId, options);
     }
   }
 
-  async emitResultsDelta(formId: string): Promise<void> {
-    const entry = this.resultSubjects.get(formId);
-    const event = {
-      type: 'message',
-      data: {
-        formId,
-        updatedAt: new Date().toISOString(),
-      },
-    } satisfies MessageEvent;
+  async emitResultsDelta(formId: string, options?: { throwOnError?: boolean }): Promise<void> {
+    await this.realtime.publish(
+      this.scope(formId),
+      { formId, updatedAt: new Date().toISOString() },
+      { type: 'message', throwOnError: options?.throwOnError },
+    );
+  }
 
-    entry?.subject.next(event);
-
-    try {
-      await this.replay.record(this.replay.scope('event-form-results', formId), event);
-    } catch (error) {
-      this.logger.warn(error instanceof Error ? error.message : 'Could not record form result SSE replay event.');
-    }
+  private scope(formId: string): string {
+    return this.realtime.scope('event-form-results', formId);
   }
 }

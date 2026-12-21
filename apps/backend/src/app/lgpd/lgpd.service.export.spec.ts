@@ -44,6 +44,9 @@ describe('LgpdService data export', () => {
   it('exports merged source and target identities when the request uses the final user id', async () => {
     const { prisma, service } = context;
     prisma.eventSubscription.findMany.mockResolvedValue([{ id: 'moved-subscription' }]);
+    prisma.eventCancellationParticipant.findMany.mockResolvedValue([
+      { eventId: 'cancelled-event', personId: 'source-person', reviewedAt: null, event: { name: 'Internal title' } },
+    ]);
     prisma.eventDraft.findMany.mockResolvedValue([
       {
         id: 'draft-1',
@@ -111,6 +114,7 @@ describe('LgpdService data export', () => {
     expect(result.subscriptions).toEqual(
       expect.objectContaining({
         eventSubscriptions: [expect.objectContaining({ id: 'moved-subscription' })],
+        eventCancellations: [{ eventId: 'cancelled-event', personId: 'source-person', reviewedAt: null }],
       }),
     );
     expect(result.mergeHistory).toEqual(

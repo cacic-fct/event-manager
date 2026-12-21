@@ -34,8 +34,9 @@ import { EventPreparationResolver } from './events/event-preparation.resolver';
 import { EventManualNotificationResolver } from './events/event-manual-notification.resolver';
 import { EventManualNotificationProcessor } from './events/event-manual-notification.processor';
 import { EVENT_MANUAL_NOTIFICATION_QUEUE } from './events/event-manual-notification';
-import { EVENT_INFORMATION_QUEUE } from './events/event-subscriber-information';
+import { EVENT_INFORMATION_QUEUE, EVENT_SCHEDULE_QUEUE } from './events/event-subscriber-information';
 import { EventSubscriberInformationResolver } from './events/event-subscriber-information.resolver';
+import { EventScheduleProcessor } from './events/event-schedule.processor';
 import { EventInformationProcessor } from './events/event-information.processor';
 import { TicketsResolver } from './tickets/tickets.resolver';
 import { DataTransferController } from './data-transfer/data-transfer.controller';
@@ -381,6 +382,7 @@ const backendQueueNames = [
   AUDIT_LOG_RETENTION_QUEUE,
   'weather',
   EVENT_INFORMATION_QUEUE,
+  EVENT_SCHEDULE_QUEUE,
   EVENT_MANUAL_NOTIFICATION_QUEUE,
   DASHBOARD_INSIGHTS_QUEUE,
   PUBLIC_PLATFORM_STATS_QUEUE,
@@ -402,7 +404,7 @@ const queueImports = useInMemoryTestInfra
       }),
       BullModule.registerQueue({ name: AUDIT_LOG_RETENTION_QUEUE }),
       BullModule.registerQueue({ name: MCP_ADMIN_MAINTENANCE_QUEUE }),
-      BullModule.registerQueue({ name: EVENT_INFORMATION_QUEUE }),
+      BullModule.registerQueue({ name: EVENT_INFORMATION_QUEUE }, { name: EVENT_SCHEDULE_QUEUE }),
       BullModule.registerQueue({
         name: 'weather',
       }),
@@ -450,6 +452,7 @@ const queueProcessorProviders = useInMemoryTestInfra
       CertificateIssuanceJobsProcessor,
       OnlineAttendanceNotificationJobsProcessor,
       EventInformationProcessor,
+      EventScheduleProcessor,
       EventManualNotificationProcessor,
       LgpdStorageCleanupProcessor,
       PrizeDrawNotificationJobsProcessor,

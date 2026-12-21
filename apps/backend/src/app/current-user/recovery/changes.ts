@@ -108,6 +108,7 @@ export async function scheduleChanges(
       sportsMatch: { is: null },
       OR: [
         { subscriptions: { some: { personId, deletedAt: null } } },
+        { canceledAt: { not: null }, cancellationParticipants: { some: { personId } } },
         {
           majorEventSelections: {
             some: {
@@ -125,6 +126,7 @@ export async function scheduleChanges(
     select: {
       ...sessionSelect,
       canceledAt: true,
+      cancellationParticipants: { where: { personId }, select: { reviewedAt: true } },
       replacementEventId: true,
       autoSubscribe: true,
       unpublishedAt: true,
@@ -152,37 +154,34 @@ export async function scheduleChanges(
     const parent = event.majorEvent ?? event.eventGroup?.majorEvent;
     return parent && parent.publicationState !== 'PUBLISHED' ? [parent.id] : [];
   });
-  const edits = await tx.auditLogEntry.findMany({
-    where: {
-      firstRecordedAt: {
-        gt: new Date(
-          Math.min(
-            ...registrations.flatMap((event) =>
-              [...event.subscriptions, ...event.majorEventSelections].map((row) => +row.createdAt),
-            ),
-          ),
-        ),
-      },
-      OR: [
-        {
-          entityType: 'EVENT',
-          entityId: { in: registrations.map((event) => event.id) },
-          changedFields: { hasSome: [...scheduleFields, 'isPubliclyListed', 'publicationState'] },
+  const registrationDates = registrations.flatMap((event) =>
+    [...event.subscriptions, ...event.majorEventSelections].map((row) => +row.createdAt),
+  );
+  const edits = registrationDates.length
+    ? await tx.auditLogEntry.findMany({
+        where: {
+          firstRecordedAt: { gt: new Date(Math.min(...registrationDates)) },
+          OR: [
+            {
+              entityType: 'EVENT',
+              entityId: { in: registrations.map((event) => event.id) },
+              changedFields: { hasSome: [...scheduleFields, 'isPubliclyListed', 'publicationState'] },
+            },
+            ...(hiddenParentIds.length
+              ? [
+                  {
+                    entityType: 'MAJOR_EVENT' as const,
+                    entityId: { in: hiddenParentIds },
+                    changedFields: { has: 'publicationState' },
+                  },
+                ]
+              : []),
+          ],
         },
-        ...(hiddenParentIds.length
-          ? [
-              {
-                entityType: 'MAJOR_EVENT' as const,
-                entityId: { in: hiddenParentIds },
-                changedFields: { has: 'publicationState' },
-              },
-            ]
-          : []),
-      ],
-    },
-    select: { entityType: true, entityId: true, firstRecordedAt: true, before: true, changedFields: true },
-    orderBy: [{ firstRecordedAt: 'desc' }, { id: 'desc' }],
-  });
+        select: { entityType: true, entityId: true, firstRecordedAt: true, before: true, changedFields: true },
+        orderBy: [{ firstRecordedAt: 'desc' }, { id: 'desc' }],
+      })
+    : [];
   const relatedIds = registrations.flatMap((event) =>
     [
       event.replacementEventId,
@@ -217,13 +216,42 @@ export async function scheduleChanges(
     history.push(edit);
     editsByEvent.set(edit.entityId, history);
   }
+  const activePredecessors = new Set(
+    registrations.flatMap((event) =>
+      event.deletedAt || event.publicationState !== 'PUBLISHED' || !event.isPubliclyListed
+        ? []
+        : [...event.subscriptions, ...event.majorEventSelections].map((row) => row.replacedEventId),
+    ),
+  );
   const changes: ScheduleChange[] = [];
   for (const event of registrations) {
     const parent = event.majorEvent ?? event.eventGroup?.majorEvent;
     const allocated = event.subscriptions[0];
     const selection = event.majorEventSelections.find((item) => item.subscription.majorEventId === parent?.id);
     const enrollment = allocated ?? selection;
-    if (!enrollment) continue;
+    if (!enrollment) {
+      const participant = event.cancellationParticipants?.[0];
+      if (!participant || !event.canceledAt || activePredecessors.has(event.id)) continue;
+      const visible =
+        event.publicationState === 'PUBLISHED' &&
+        event.isPubliclyListed &&
+        (!parent || parent.publicationState === 'PUBLISHED');
+      const replacement = event.replacementEventId ? relatedById.get(event.replacementEventId) : null;
+      changes.push({
+        kind: 'CANCELED',
+        revision: event.canceledAt.toISOString(),
+        reviewed: Boolean(participant.reviewedAt),
+        event: visible ? session(event) : { id: event.id, name: 'Atividade indisponível' },
+        replacementId: replacement && !replacement.deletedAt ? replacement.id : null,
+        majorEventId: parent?.id,
+        ranked: Boolean(parent?.rankedSubscriptionEnabled),
+        confirmed: false,
+        restriction: 'Procure a organização para rever esta inscrição.',
+        cancellationSnapshot: true,
+        conflicts: [],
+      });
+      continue;
+    }
     const since = enrollment.replacedAt ?? enrollment.createdAt;
     const history = (editsByEvent.get(event.id) ?? []).filter((edit) => edit.firstRecordedAt > since);
     const lastEdit = history.find((edit) => edit.changedFields.some((key) => scheduleFields.includes(key)));

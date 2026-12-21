@@ -7,6 +7,7 @@ Event Manager supplies its domain data to Account Manager through internal M2M e
 Exports contain the data subject's personal data, rather than a dump of related event operations. [lgpd-selects.ts](lgpd-selects.ts) defines explicit Prisma selections; [lgpd-export-mappers.ts](lgpd-export-mappers.ts) also restricts the emitted records. Keep both layers narrow.
 
 - Certificate records contain only `id`, `personId`, `issuedAt` and `deletedAt`. Do not add event names, dates, credits or rendered certificate snapshots.
+- Cancellation history exports only the event ID, the data subject’s person ID and the timestamp when they acknowledged the cancellation. Hard deletion removes these records through the person foreign key.
 - Attendance records omit collection coordinates, collector method and operational category/creator details.
 - Receipt records omit object keys, OCR text, processing errors and validation logs; use the dedicated receipt handling for exported files.
 - Prize-draw records omit operational weighting and source details. Offline attendance submissions, merge candidates and draw weight overrides are not export categories.

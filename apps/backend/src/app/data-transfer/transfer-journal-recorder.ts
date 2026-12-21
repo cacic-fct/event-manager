@@ -60,6 +60,8 @@ const compoundKeys = {
   eventGroupAudienceInvitation: ['eventGroupId', 'personId'],
   majorEventAudienceInvitation: ['majorEventId', 'personId'],
   eventLecturer: ['eventId', 'personId'],
+  eventCancellationParticipant: ['eventId', 'personId'],
+  eventScheduleDeliveryOutbox: ['eventId', 'revision', 'canceled'],
   eventScheduleNotificationOutbox: ['eventId', 'revision', 'canceled'],
   certificateManualRecipient: ['configId', 'personId'],
   externalImportRecord: ['sourceNamespace', 'entityType', 'sourceId'],

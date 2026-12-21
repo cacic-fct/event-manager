@@ -1398,6 +1398,7 @@ describe('confirmed major-event schedule recovery', () => {
       ...createUpsertTransaction(major, event, subscription),
       auditLogEntry: { findMany: jest.fn().mockResolvedValue([]) },
     };
+    harness.majorEventSubscriptions.getSelectedEventsForMajorEventSubscription.mockResolvedValue([completed, event]);
     const selectable = [event];
     tx.event.findMany
       .mockReset()
@@ -1446,7 +1447,11 @@ describe('confirmed major-event schedule recovery', () => {
         await expect(resolver.upsertCurrentUserMajorEventSubscription(command, {})).rejects.toThrow('Confirme');
         expect(tx.eventSubscription.updateMany).not.toHaveBeenCalled();
       }
-      await resolver.upsertCurrentUserMajorEventSubscription({ ...command, confirmRankedSwap: ranked }, {});
+      const result = await resolver.upsertCurrentUserMajorEventSubscription(
+        { ...command, confirmRankedSwap: ranked },
+        {},
+      );
+      expect(result.selectedEvents.map(({ id }) => id)).toEqual(['completed', 'new']);
       const data = tx.majorEventSubscription.update.mock.calls[0][0].data;
       for (const key of ['subscriptionStatus', 'paymentTier', 'amountPaid', 'paymentDate']) {
         expect(data).not.toHaveProperty(key);

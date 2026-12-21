@@ -5,7 +5,11 @@ import { Field, Int, ObjectType } from '@nestjs/graphql';
 import type { Prisma } from '@prisma/client';
 import { activeParents, sessionSelect } from '../current-user/recovery/changes';
 import { MAJOR_EVENT_BASE_SELECT } from '../current-user/selects';
-import { ensureTierAllowsEventIds, resolvePriceTierEventPolicy } from '../current-user/major-events/tier-event-policy';
+import {
+  ensureTierAllowsEventIds,
+  getTierAutomaticEventIds,
+  resolvePriceTierEventPolicy,
+} from '../current-user/major-events/tier-event-policy';
 import { PUBLIC_REGULAR_EVENT_WHERE } from '../public-events/models';
 import { ACTIVE_MAJOR_EVENT_REGISTRATION_STATUSES } from './attendance-eligibility';
 
@@ -155,21 +159,6 @@ export async function cancellationPlan(
       ranked: sub.subscriptionFlow === 'RANKED_VOTING',
     });
   }
-  const automaticParticipants =
-    source.autoSubscribe && source.majorEventId
-      ? await tx.majorEventSubscription.findMany({
-          where: {
-            majorEventId: source.majorEventId,
-            deletedAt: null,
-            person: { deletedAt: null },
-            personId: { notIn: [...registrations.keys()] },
-            subscriptionStatus: { in: [...ACTIVE_MAJOR_EVENT_REGISTRATION_STATUSES] },
-          },
-          select: { personId: true },
-          distinct: ['personId'],
-          orderBy: { personId: 'asc' },
-        })
-      : [];
   const destination = replacementId
     ? await tx.event.findFirst({
         where: { id: replacementId, AND: [PUBLIC_REGULAR_EVENT_WHERE, activeParents] },
@@ -213,19 +202,63 @@ export async function cancellationPlan(
     );
   }
   const major =
-    destination && majorId
+    majorId && (destination || source.autoSubscribe)
       ? await tx.majorEvent.findFirstOrThrow({
-          where: { id: majorId, deletedAt: null, publicationState: 'PUBLISHED' },
+          where: { id: majorId, deletedAt: null, ...(destination ? { publicationState: 'PUBLISHED' } : {}) },
           select: MAJOR_EVENT_BASE_SELECT,
         })
       : null;
-  const policyEvents =
-    destination && major
+  const majorEvents: Prisma.EventWhereInput = {
+    OR: [{ majorEventId: majorId }, { eventGroup: { majorEventId: majorId, deletedAt: null } }],
+  };
+  const policyEvents = major
+    ? await tx.event.findMany({
+        where: { deletedAt: null, AND: [majorEvents] },
+        select: { id: true, eventGroupId: true },
+      })
+    : [];
+  const automaticParticipantIds = new Set<string>();
+  if (source.autoSubscribe && majorId && major) {
+    // Cancellation concerns existing participants even after registration closes.
+    const availableEvents = source.eventGroupId
       ? await tx.event.findMany({
-          where: { deletedAt: null, OR: [{ majorEventId: major.id }, { eventGroup: { majorEventId: major.id } }] },
-          select: { id: true, eventGroupId: true },
+          where: {
+            eventGroupId: source.eventGroupId,
+            AND: [activeParents, PUBLIC_REGULAR_EVENT_WHERE, majorEvents],
+          },
+          select: { id: true, eventGroupId: true, autoSubscribe: true },
         })
-      : [];
+      : [source];
+    const participants = await tx.majorEventSubscription.findMany({
+      where: {
+        majorEventId: majorId,
+        deletedAt: null,
+        person: { deletedAt: null },
+        personId: { notIn: [...registrations.keys()] },
+        subscriptionStatus: { in: [...ACTIVE_MAJOR_EVENT_REGISTRATION_STATUSES] },
+      },
+      select: { personId: true, paymentTier: true },
+      orderBy: { personId: 'asc' },
+    });
+    const eligibleTiers = new Map<string | null, boolean>();
+    for (const { personId, paymentTier } of participants) {
+      if (!eligibleTiers.has(paymentTier)) {
+        let allowed = false;
+        try {
+          allowed = getTierAutomaticEventIds(
+            resolvePriceTierEventPolicy(major, paymentTier),
+            availableEvents,
+            policyEvents,
+          ).includes(id);
+        } catch (error) {
+          if (!(error instanceof BadRequestException)) throw error;
+        }
+        eligibleTiers.set(paymentTier, allowed);
+      }
+      if (eligibleTiers.get(paymentTier)) automaticParticipantIds.add(personId);
+    }
+  }
+  const automaticParticipants = [...automaticParticipantIds];
   const conflicts = new Set<string>();
   if (destination) {
     const people = [...registrations.keys()];
@@ -326,6 +359,6 @@ export async function cancellationPlan(
     moving: moving.length,
     blocked,
   };
-  const participantIds = [...registrations.keys(), ...automaticParticipants.map(({ personId }) => personId)];
+  const participantIds = [...registrations.keys(), ...automaticParticipants];
   return { preview, moving, source, destination, majorId, participantIds };
 }

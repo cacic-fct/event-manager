@@ -41,6 +41,31 @@ describe('registration recovery', () => {
     await expect(requireChange(tx as never, 'me', source.id, null, date(5))).rejects.toThrow('não está disponível');
   });
 
+  it('shows a cancellation to an automatic participant without a seat or selection', async () => {
+    const cancellation = {
+      ...source,
+      canceledAt: date(4),
+      deletedAt: date(4),
+      subscriptions: [],
+      cancellationParticipants: [{ reviewedAt: null as Date | null }],
+    };
+    const tx = { event: { findMany: jest.fn().mockResolvedValue([cancellation]) } };
+    await expect(scheduleChanges(tx as never, 'me', date(5))).resolves.toMatchObject([
+      { kind: 'CANCELED', reviewed: false, confirmed: false, event: { id: 'source' } },
+    ]);
+    expect(tx.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.arrayContaining([
+            { canceledAt: { not: null }, cancellationParticipants: { some: { personId: 'me' } } },
+          ]),
+        }),
+      }),
+    );
+    cancellation.cancellationParticipants[0].reviewedAt = date(5);
+    await expect(scheduleChanges(tx as never, 'me', date(6))).resolves.toMatchObject([{ reviewed: true }]);
+  });
+
   it('shows conflicts across calendar dates and keeps unpublished details private', async () => {
     const tx = {
       event: {

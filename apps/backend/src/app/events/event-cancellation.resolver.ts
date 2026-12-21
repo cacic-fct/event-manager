@@ -1,6 +1,6 @@
 import { recordScheduleNotification } from './event-subscriber-information';
 import { Permission } from '@cacic-fct/shared-permissions';
-import { ConflictException, Logger } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
 import { Args, Context, Mutation, Query, Resolver } from '@nestjs/graphql';
 import type { Prisma } from '@prisma/client';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -21,8 +21,6 @@ import { TicketSubscriptionSyncService } from './ticket-subscription-sync.servic
 
 @Resolver()
 export class EventCancellationResolver {
-  private readonly logger = new Logger(EventCancellationResolver.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly policy: AuthorizationPolicyService,
@@ -198,19 +196,20 @@ export class EventCancellationResolver {
           },
           tx,
         );
-        await recordScheduleNotification(tx, id, now, true);
-        return { ids, formIds: [...formIds], preview };
+        if (participantIds.length) {
+          await tx.eventCancellationParticipant.createMany({
+            data: participantIds.map((personId) => ({ eventId: id, personId })),
+          });
+        }
+        await recordScheduleNotification(tx, id, now, true, {
+          projectionEventIds: ids,
+          formIds: [...formIds],
+        });
+        return preview;
       },
       { timeout: 60000 },
     );
     this.effects.requestScheduleNoticeFlush();
-    const effects = await Promise.allSettled([
-      this.effects.syncEvents(result.ids),
-      this.forms.emitResultsDeltas(result.formIds),
-    ]);
-    if (effects.some((effect) => effect.status === 'rejected')) {
-      this.logger.warn('Cancelamento salvo. Falha na atualização das projeções.');
-    }
-    return result.preview;
+    return result;
   }
 }

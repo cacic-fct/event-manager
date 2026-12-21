@@ -23,6 +23,8 @@ export class ScheduleSession {
 
 @ObjectType()
 export class ScheduleChange {
+  cancellationSnapshot?: boolean;
+
   @Field(() => String)
   revision!: string;
 

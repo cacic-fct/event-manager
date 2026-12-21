@@ -27,23 +27,39 @@ const eventRecord = (overrides: Partial<EventPostCommitRecord> = {}): EventPostC
 });
 
 describe('EventPostCommitEffectsService', () => {
-  it('keeps a schedule notice until the queue accepts it and retries with the same job ID', async () => {
-    const outbox = { deleteMany: jest.fn() };
-    const queue = { add: jest.fn().mockRejectedValueOnce(new Error('Redis unavailable')).mockResolvedValue({}) };
+  it('keeps the outbox row across queue failures and successful dispatch', async () => {
+    jest.useFakeTimers();
+    const revision = new Date('2030-04-01T12:00:00Z');
+    const item = { eventId: 'event', revision, canceled: false, nextDispatchAt: revision };
+    const outbox = {
+      findMany: jest.fn().mockResolvedValue([item]),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: jest.fn(),
+    };
+    const queue = { add: jest.fn().mockRejectedValueOnce(new Error('Redis unavailable')) };
     const service = new EventPostCommitEffectsService(
-      { eventScheduleNotificationOutbox: outbox } as never,
+      { eventScheduleDeliveryOutbox: outbox, $executeRaw: jest.fn() } as never,
       {} as never,
       {} as never,
       {} as never,
       undefined,
       queue as never,
     );
-    const revision = new Date('2030-04-01T12:00:00Z');
-    await service.scheduleChanged('event', revision, 'RESCHEDULED');
-    expect(outbox.deleteMany).not.toHaveBeenCalled();
-    await service.scheduleChanged('event', revision, 'RESCHEDULED');
-    expect(queue.add.mock.calls[0]).toEqual(queue.add.mock.calls[1]);
-    expect(outbox.deleteMany).toHaveBeenCalledWith({ where: { eventId: 'event', revision, canceled: false } });
+    try {
+      service.onModuleInit();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(queue.add).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(queue.add.mock.calls[1]).toEqual(queue.add.mock.calls[0]);
+      expect(outbox.updateMany).toHaveBeenCalledWith({
+        where: item,
+        data: { nextDispatchAt: expect.any(Date) },
+      });
+      expect(outbox.deleteMany).not.toHaveBeenCalled();
+    } finally {
+      service.onModuleDestroy();
+      jest.useRealTimers();
+    }
   });
 
   it('runs the shared event sitemap, search, and notification effects', async () => {

@@ -1257,7 +1257,11 @@ export class CurrentUserMajorEventSubscriptionsResolver {
         : null;
     const orderedEvents =
       persistedEvents?.selectedEvents ??
-      selectedEventIds.map((eventId) => this.mapper.mapPublicEvent(selectedEventsById.get(eventId) as EventRecord));
+      (recovering
+        ? await this.majorEventSubscriptions.getSelectedEventsForMajorEventSubscription(person.id, input.majorEventId)
+        : selectedEventIds.map((eventId) =>
+            this.mapper.mapPublicEvent(selectedEventsById.get(eventId) as EventRecord),
+          ));
 
     return {
       id: subscription.id,
