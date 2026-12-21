@@ -1,14 +1,16 @@
 <button
+  #previewTrigger
+  mat-button
   class="trigger"
   type="button"
   [attr.aria-expanded]="!!result()"
   (click)="result() ? clear() : preview()"
   [disabled]="loading()">
-  <mat-icon class="symbol">query_stats</mat-icon>
-  <span>
+  <span class="trigger-content">
+    <mat-icon class="symbol">query_stats</mat-icon>
     <strong>{{ loading() ? 'Calculando impacto…' : 'Simular impacto' }}</strong>
+    <mat-icon>{{ result() ? 'expand_less' : 'chevron_right' }}</mat-icon>
   </span>
-  <mat-icon>{{ result() ? 'expand_less' : 'chevron_right' }}</mat-icon>
 </button>
 @if (loading()) {
   <mat-progress-bar mode="indeterminate" aria-label="Calculando impacto" />

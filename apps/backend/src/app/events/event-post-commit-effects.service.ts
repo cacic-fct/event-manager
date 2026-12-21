@@ -3,7 +3,7 @@ import type { Queue } from 'bullmq';
 import { buildBullMqJobId } from '../queues/bullmq-job-id';
 import { EVENT_INFORMATION_QUEUE, type EventInformationJob } from './event-subscriber-information';
 import { formatEventLocation } from '@cacic-fct/shared-utils';
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { EventType, Prisma, PublicationState } from '@prisma/client';
 import { OnlineAttendanceNotificationJobsService } from '../attendance/online-attendance-notification-jobs.service';
 import { ANONYMOUS_AUDIENCE, audienceContext } from '../audiences/audience-context';
@@ -85,7 +85,7 @@ const EVENT_GROUP_EFFECTS_SELECT = {
 } satisfies Prisma.EventGroupSelect;
 
 @Injectable()
-export class EventPostCommitEffectsService {
+export class EventPostCommitEffectsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(EventPostCommitEffectsService.name);
 
   constructor(
@@ -102,6 +102,44 @@ export class EventPostCommitEffectsService {
     @Optional() @InjectQueue(EVENT_INFORMATION_QUEUE) private readonly queue?: Queue<EventInformationJob>,
   ) {}
 
+  private schedulePoll?: NodeJS.Timeout;
+  private drainingScheduleNotices = false;
+
+  onModuleInit() {
+    if (!this.queue) return;
+    this.schedulePoll = setInterval(() => void this.flushScheduleNotices(), 30_000);
+    this.schedulePoll.unref();
+    this.requestScheduleNoticeFlush();
+  }
+
+  requestScheduleNoticeFlush() {
+    if (this.schedulePoll) void this.flushScheduleNotices();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.schedulePoll);
+    this.schedulePoll = undefined;
+  }
+
+  private async flushScheduleNotices() {
+    if (this.drainingScheduleNotices) return;
+    this.drainingScheduleNotices = true;
+    try {
+      const pending = await this.prisma.eventScheduleNotificationOutbox.findMany({
+        orderBy: [{ revision: 'asc' }, { eventId: 'asc' }, { canceled: 'asc' }],
+        take: 50,
+      });
+      for (const item of pending) {
+        if (!this.schedulePoll) break;
+        await this.scheduleChanged(item.eventId, item.revision, item.canceled ? 'CANCELED' : 'RESCHEDULED');
+      }
+    } catch {
+      this.logger.warn('Não foi possível consultar os avisos de programação pendentes.');
+    } finally {
+      this.drainingScheduleNotices = false;
+    }
+  }
+
   async scheduleChanged(eventId: string, at: Date, change: 'RESCHEDULED' | 'CANCELED'): Promise<void> {
     if (!this.queue) return;
     const revision = at.toISOString();
@@ -110,15 +148,18 @@ export class EventPostCommitEffectsService {
         'schedule-change',
         { eventId, revision, change },
         {
-          jobId: buildBullMqJobId('schedule-change', eventId, revision),
+          jobId: buildBullMqJobId('schedule-change', eventId, revision, change),
           attempts: 5,
           backoff: { type: 'exponential', delay: 30000 },
           removeOnComplete: { age: 604800, count: 1000 },
           removeOnFail: { age: 604800, count: 1000 },
         },
       );
+      await this.prisma.eventScheduleNotificationOutbox.deleteMany({
+        where: { eventId, revision: at, canceled: change === 'CANCELED' },
+      });
     } catch {
-      this.logger.error('Alteração salva, mas não foi possível enfileirar o aviso de programação.');
+      this.logger.warn('O aviso de programação permanece pendente para uma nova tentativa.');
     }
   }
 

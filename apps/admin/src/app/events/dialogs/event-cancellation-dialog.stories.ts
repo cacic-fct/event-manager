@@ -59,6 +59,9 @@ export const Review: StoryObj<EventCancellationDialog> = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('button', { name: 'Revisar cancelamento' }));
     await expect(canvas.getByText('18')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Confirmar cancelamento' })).toHaveFocus();
+    await userEvent.click(canvas.getByRole('button', { name: 'Voltar' }));
+    await expect(canvas.getByRole('button', { name: 'Revisar cancelamento' })).toHaveFocus();
   },
 };
 export const WithReplacement: StoryObj<EventCancellationDialog> = {};

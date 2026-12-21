@@ -1,3 +1,4 @@
+import { recordScheduleNotification } from './event-subscriber-information';
 import { assertEventLocation, normalizeEventLocation, type EventLocationInput } from './event-location';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { DeletionResult, EventDraft, EventDraftSaveInput, EventUpdateInput } from '@cacic-fct/shared-data-types';
@@ -260,6 +261,7 @@ export class EventDraftsService {
     private readonly typesenseSearch: TypesenseSearchService,
     private readonly postCommitEffects: EventPostCommitEffectsService = {
       upsertEvent: (event) => typesenseSearch.upsertEvent(event),
+      requestScheduleNoticeFlush: () => undefined,
     } as EventPostCommitEffectsService,
     private readonly sportsBackingLifecycle: SportsBackingResourceLifecycleService = {
       assertEventUpdateAllowed: async () => undefined,
@@ -494,6 +496,14 @@ export class EventDraftsService {
             majorEventId: updated.majorEventId,
             eventGroupId: updated.eventGroupId,
           },
+          // A participant may enroll between two schedule edits within the normal audit squash window.
+          ...(+previousEvent.startDate !== +updatedAudit.startDate ||
+          +previousEvent.endDate !== +updatedAudit.endDate ||
+          previousEvent.locationName !== updatedAudit.locationName ||
+          previousEvent.locationDescription !== updatedAudit.locationDescription ||
+          previousEvent.isVirtual !== updatedAudit.isVirtual
+            ? { squashWindowMs: 0 }
+            : {}),
           summary: `Rascunho "${draft.name}" aplicado à publicação.`,
           metadata: {
             draftId: draft.id,
@@ -505,10 +515,11 @@ export class EventDraftsService {
         },
         tx,
       );
+      if (rescheduled) await recordScheduleNotification(tx, updated.id, updated.updatedAt, false);
       return updated;
     });
 
-    if (rescheduled) await this.postCommitEffects.scheduleChanged?.(event.id, event.updatedAt, 'RESCHEDULED');
+    if (rescheduled) this.postCommitEffects.requestScheduleNoticeFlush();
     await this.runAppliedDraftSideEffects(event, payload, draft.id, audienceChange?.invitationsChanged);
     if (audienceChange) {
       await this.audienceInvitations.notifyInvited(

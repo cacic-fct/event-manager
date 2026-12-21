@@ -806,10 +806,12 @@ export class CurrentUserMajorEventSubscriptionsResolver {
           isRankedSubscription,
           reviewedAllocation,
           transactionSelectedEvents,
+          new Set(transactionEventsById.keys()),
           existingSubscription,
         );
         if (preview) return { review: recovered.review };
         checkReview(recovered.review, input.reviewRevision);
+        reviewedAllocation = [...new Set([...reviewedAllocation, ...recovered.preservedIds])];
         if (isRankedSubscription && input.confirmRankedSwap !== true) {
           throw new BadRequestException('Confirme a troca das vagas distribuídas por preferência.');
         }
@@ -1004,8 +1006,9 @@ export class CurrentUserMajorEventSubscriptionsResolver {
       const preferenceOrders = isRankedSubscription
         ? this.getPreferenceOrders(selectedEventIds, selectedEventsById)
         : new Map<string, number>();
+      const preservedSelectionIds = new Set(recovered?.preservedIds);
       const selectionEventIdsToArchive = [...activeSelectionIdSet].filter(
-        (eventId) => !selectedEventIdSet.has(eventId),
+        (eventId) => !selectedEventIdSet.has(eventId) && !preservedSelectionIds.has(eventId),
       );
       if (selectionEventIdsToArchive.length > 0) {
         await tx.majorEventSubscriptionEventSelection.updateMany({
@@ -1211,7 +1214,9 @@ export class CurrentUserMajorEventSubscriptionsResolver {
             operation: AuditLogOperation.UPDATE,
             actor: authenticatedUser,
             before: previousAuditSnapshot,
-            after: buildMajorEventSubscriptionAuditSnapshot(updatedSubscription, selectedEventIds),
+            after: buildMajorEventSubscriptionAuditSnapshot(updatedSubscription, [
+              ...new Set([...selectedEventIds, ...preservedSelectionIds]),
+            ]),
             scope: {
               permission: Permission.Subscription.Update,
               majorEventId: updatedSubscription.majorEventId,

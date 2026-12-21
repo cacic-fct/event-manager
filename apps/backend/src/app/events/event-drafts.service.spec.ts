@@ -63,6 +63,7 @@ describe('EventDraftsService', () => {
   ) {
     const tx = {
       $executeRaw: jest.fn(),
+      eventScheduleNotificationOutbox: { create: jest.fn() },
       eventDraft: {
         create: jest.fn().mockResolvedValue(draftRecord),
         delete: jest.fn(),
@@ -287,6 +288,8 @@ describe('EventDraftsService', () => {
       id: 'event-1',
       name: 'Evento publicado',
       publicationState: PublicationState.PUBLISHED,
+      startDate: new Date('2026-07-01T11:00:00.000Z'),
+      endDate: sourceEvent.endDate,
       publishedAt: new Date('2026-06-01T12:00:00.000Z'),
       majorEventId: null,
       eventGroupId: null,
@@ -295,6 +298,7 @@ describe('EventDraftsService', () => {
       ...previousEvent,
       name: 'Evento revisado',
       emoji: '🎟️',
+      updatedAt: new Date('2026-06-28T12:00:00.000Z'),
       type: 'OTHER',
       description: null,
       shortDescription: null,
@@ -326,11 +330,15 @@ describe('EventDraftsService', () => {
     const updateCall = tx.event.updateMany.mock.calls[0][0] as { data: { publishedAt: Date } };
     expect(updateCall.data.publishedAt).toBeInstanceOf(Date);
     expect(updateCall.data.publishedAt.getTime()).toBeGreaterThan(previousEvent.publishedAt.getTime());
+    expect(tx.eventScheduleNotificationOutbox.create).toHaveBeenCalledWith({
+      data: { eventId: 'event-1', revision: updatedEvent.updatedAt, canceled: false },
+    });
     expect(tx.eventDraft.delete).toHaveBeenCalledWith({ where: { id: 'draft-1' } });
     expect(auditLog.record).toHaveBeenCalledWith(
       expect.objectContaining({
         entityId: 'event-1',
         operation: AuditLogOperation.UPDATE,
+        squashWindowMs: 0,
         summary: 'Rascunho "Evento revisado" aplicado à publicação.',
         metadata: expect.objectContaining({ draftId: 'draft-1' }),
       }),

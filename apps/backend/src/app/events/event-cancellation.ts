@@ -1,3 +1,4 @@
+import { availableEventFormLinkWhere } from '../event-forms/event-form-response-submission';
 import { createHash } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import { Field, Int, ObjectType } from '@nestjs/graphql';
@@ -173,6 +174,7 @@ export async function cancellationPlan(
               requiredInSubscriptionFlow: true,
               insertInSubscriptionFlow: true,
               form: { deletedAt: null, publicationState: 'PUBLISHED' },
+              ...availableEventFormLinkWhere(now),
             },
             take: 1,
             select: { id: true },

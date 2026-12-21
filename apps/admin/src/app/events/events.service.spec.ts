@@ -229,6 +229,16 @@ describe('EventsService', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it('saves canceled events in place and never submits a publication transition', async () => {
+    const savedEvent = createAdminEvent({ id: 'canceled', canceledAt: new Date().toISOString() });
+    api.getEvent.mockReturnValue(of(savedEvent));
+    await service.selectEventById(savedEvent.id);
+    service.eventForm.controls.name.setValue('Nova descrição');
+    await service.saveEvent();
+    expect(api.updateEvent).toHaveBeenCalledWith('canceled', expect.objectContaining({ name: 'Nova descrição' }));
+    expect(publicationApi.setPublicationState).not.toHaveBeenCalled();
+  });
+
   it('refreshes the current scope identity after saving on the same scope URL', async () => {
     const context = TestBed.inject(EventWorkspaceContextService);
     context.context.set({ kind: 'event', id: 'event-1', name: 'Nome antigo', emoji: '📌' });

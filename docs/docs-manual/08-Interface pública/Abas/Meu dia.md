@@ -45,3 +45,18 @@ Confira a data selecionada e a conta autenticada.
 A ausência de conteúdo pode significar que não há compromisso pessoal naquele dia, que a funcionalidade está desabilitada ou que a data ainda não foi carregada com conexão.
 
 Use o calendário para consultar a programação geral.
+
+## Mudanças na programação
+
+Quando a organização muda um horário ou local, cancela uma atividade ou transfere a inscrição, o aplicativo abre um aviso para você conferir. Ele mostra o que mudou e os compromissos que coincidem com o novo horário. As ações urgentes de presença e esportes têm prioridade. Se estiver preenchendo uma inscrição ou fazendo um pagamento, o aviso aguarda a conclusão dessa etapa.
+
+- Se a atividade mudar de horário ou for cancelada, ajuste sua inscrição. O aviso volta enquanto a troca estiver pendente. Se não houver vagas ou a consulta falhar, use **Rever mais tarde** para voltar ao menu e manter as suas vagas. Você pode abrir o aviso novamente no Meu dia.
+- Para avisos que não exigem troca, use **Confirmar leitura**. O aplicativo guarda a confirmação até que a organização faça outra alteração.
+- A seção **Opções de troca** mostra as atividades disponíveis. Selecione uma opção para conferir os horários, preencher os formulários e revisar a troca. Em grandes eventos, você também pode fazer sua própria seleção e reorganizar as preferências.
+- **Confirmar troca** libera as vagas anteriores somente quando as novas estiverem garantidas. Em inscrições por preferência, confira a distribuição das vagas antes de autorizar a troca. A faixa e o pagamento da inscrição confirmada permanecem os mesmos.
+
+Se uma vaga acabar ou o horário mudar durante a revisão, confira novamente. A inscrição anterior continua registrada. Em grupos, revise todas as atividades que vão sair e entrar na sua agenda. Inscrições pendentes seguem o fluxo normal de edição e pagamento.
+
+Para voltar ao aviso, abra **Meu dia** e procure a atividade em **Atenção**. É preciso estar conectado para alterar inscrições.
+
+Em um grande evento, a atividade cancelada fica em **Minhas participações**, na seção **Outros eventos**, apenas para quem tinha inscrição ou seleção nessa atividade. O registro é somente para consulta, inclusive após uma transferência. Atividades avulsas canceladas não aparecem na lista.

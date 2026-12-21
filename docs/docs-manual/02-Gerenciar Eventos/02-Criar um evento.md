@@ -146,3 +146,25 @@ Administradores com permissões de coleta de presenças não precisam ser cadast
 Em "Inscrição e presença", eventos vinculados a um grande evento com faixas de preço permitem selecionar as Faixas de preço com presença regular. Sem seleção, não há restrição por faixa. As regras existentes de inscrição e pagamento continuam valendo.
 
 As presenças de participantes fora das faixas selecionadas continuam registradas, mas ficam como "Não regulares", com a situação "Faixa de preço não elegível". Essa configuração pode ser usada em um evento não listado no site público para registrar a entrega de kits. Trocar o grande evento limpa a seleção de faixas; alterar a regra recalcula as presenças já registradas no evento.
+
+## Simular impacto antes de salvar
+
+Em **Configurações**, edite o horário, a sala ou as regras de participação e abra **Simular impacto**. A comparação usa os dados do formulário. Ela mostra o total de pessoas inscritas, as seleções pendentes, os novos conflitos e os conflitos resolvidos. Salas de mesmo nome e palestrantes em atividades simultâneas aparecem ao lado dos horários. A comparação considera somente as atividades publicadas ou agendadas ao alcance das suas permissões.
+
+Quando houver um horário próximo com menos conflitos e sem colisão de sala ou palestrante, você poderá aplicá-lo ao formulário. Confira a carga horária, as janelas de presença e as regras de certificado antes de salvar. A simulação não reserva salas nem emite ou revoga certificados.
+
+## Cancelar e oferecer outra atividade
+
+Em **Mais ações**, escolha **Cancelar atividade**. O cancelamento arquiva uma atividade futura sem presenças registradas. É preciso ter permissão de exclusão e acesso às inscrições. Partidas esportivas seguem o fluxo do torneio.
+
+1. Para mover inscrições, marque **Transferir inscrições** e busque o evento substituto. Escolha um evento publicado e futuro, com os mesmos vínculos de grupo e grande evento. Dentro de um grande evento, mantenha o tipo de atividade.
+2. Selecione **Revisar cancelamento**. Confira a quantidade de transferências e os motivos de impedimento. As vagas são atribuídas por ordem de inscrição. Uma escolha pendente não se torna uma inscrição confirmada.
+3. Selecione **Confirmar cancelamento**. Se as condições mudarem, será necessário revisar a operação novamente.
+
+A transferência exige permissões sobre os dois eventos. A organização não pode aceitar termos nem responder formulários pelo participante. Pessoas sem vaga, com conflito, com exigências pendentes, com público que exija verificação de vínculo acadêmico ou com vagas distribuídas por preferência conservam o registro anterior para rever suas opções. As regras da faixa e os prazos de inscrição continuam valendo.
+
+Os participantes recebem o aviso no aplicativo. Quem já foi transferido pode conferir o novo compromisso e os conflitos. O cancelamento não altera o pagamento do grande evento.
+
+O painel mantém a atividade com a indicação **Cancelado**. Administradores com permissão podem abrir e salvar alterações sem republicar a atividade.
+
+Ao escolher um substituto, use **Transferir mesmo sem vagas** para permitir saldo negativo. A opção vale apenas para essa transferência e mantém os demais critérios de participação. Confira o resultado antes de confirmar.

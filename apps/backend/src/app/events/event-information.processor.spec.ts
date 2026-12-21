@@ -3,21 +3,48 @@ import { EventInformationProcessor } from './event-information.processor';
 
 describe('subscriber information notification delivery', () => {
   const data = { eventId: 'event', revision: new Date().toISOString() };
-  let prisma: { event: { findFirst: jest.Mock }; people: { findMany: jest.Mock } };
+  let prisma: {
+    auditLogEntry: { findMany: jest.Mock };
+    event: { findMany: jest.Mock; findFirst: jest.Mock };
+    people: { findMany: jest.Mock };
+  };
   let notifications: { mapPersonToRecipient: jest.Mock; notifyEventSubscriberInformation: jest.Mock };
   let processor: EventInformationProcessor;
   beforeEach(() => {
     prisma = {
+      auditLogEntry: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            entityId: 'event',
+            firstRecordedAt: new Date('2030-01-02'),
+            before: { startDate: '2099-01-01T12:00:00Z' },
+            changedFields: ['startDate'],
+          },
+        ]),
+      },
       event: {
-        findFirst: jest
+        findMany: jest
           .fn()
-          .mockResolvedValue({
-            id: 'event',
-            name: 'Evento',
-            subscriberInformation: 'https://example.org/private',
-            majorEventId: null,
-            autoSubscribe: false,
-          }),
+          .mockResolvedValueOnce([
+            {
+              id: 'event',
+              name: 'Evento',
+              publicationState: 'PUBLISHED',
+              isPubliclyListed: true,
+              startDate: new Date('2099-01-01T13:00:00Z'),
+              endDate: new Date('2099-01-01T15:00:00Z'),
+              subscriptions: [{ id: 'seat', createdAt: new Date('2030-01-01') }],
+              majorEventSelections: [],
+            },
+          ])
+          .mockResolvedValue([]),
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'event',
+          name: 'Evento',
+          subscriberInformation: 'https://example.org/private',
+          majorEventId: null,
+          autoSubscribe: false,
+        }),
       },
       people: { findMany: jest.fn().mockResolvedValue([{ id: 'person', userId: 'user', name: 'Participante' }]) },
     };
@@ -37,6 +64,33 @@ describe('subscriber information notification delivery', () => {
         }),
       } as never,
     );
+  });
+
+  it('notifies transferred participants about the canceled source without exposing it to excluded audiences', async () => {
+    const notify = jest.fn().mockResolvedValue(true);
+    Object.assign(notifications, { notifyScheduleChange: notify });
+    prisma.people.findMany.mockResolvedValue([
+      { id: 'p', userId: 'a' },
+      { id: 'q', userId: 'b' },
+    ]);
+    prisma.event.findFirst.mockResolvedValueOnce(null);
+    await processor.process({ data: { ...data, change: 'CANCELED' } } as never);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ canceled: true, eventId: 'event' }));
+    expect(JSON.stringify(prisma.people.findMany.mock.calls[0])).toContain('"replacedEventId":"event"');
+  });
+
+  it('signals a failed schedule delivery to the queue for retry', async () => {
+    Object.assign(notifications, { notifyScheduleChange: jest.fn().mockResolvedValue(false) });
+    await expect(processor.process({ data: { ...data, change: 'RESCHEDULED' } } as never)).rejects.toThrow('entrega');
+  });
+
+  it('skips a rescheduling notice when the original schedule was restored', async () => {
+    const notify = jest.fn();
+    Object.assign(notifications, { notifyScheduleChange: notify });
+    prisma.auditLogEntry.findMany.mockResolvedValue([]);
+    await processor.process({ data: { ...data, change: 'RESCHEDULED' } } as never);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('drops jobs superseded by a newer revision, removed content, or an unpublished event', async () => {

@@ -2,7 +2,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { TwemojiComponent } from '@cacic-fct/shared-angular';
 import { fromIsoToLocalInput } from './event-form.helpers';
 import { DatePipe } from '@angular/common';
-import { Component, Injector, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, Injector, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { AbstractControl } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -24,6 +24,8 @@ import { GraphqlHttpService } from '../graphql/graphql-http.service';
 export class ScheduleImpactComponent {
   private readonly injector = inject(Injector);
   private version = 0;
+  private readonly trigger = viewChild<unknown, ElementRef<HTMLButtonElement>>('previewTrigger', { read: ElementRef });
+  readonly relations = input<readonly unknown[]>();
   readonly targetId = input.required<string>();
   readonly group = input(false);
   readonly name = input('');
@@ -56,6 +58,7 @@ export class ScheduleImpactComponent {
       endDate: fromIsoToLocalInput(row.endDate),
     });
     this.editor().markAsDirty();
+    this.trigger()?.nativeElement.focus();
   }
 
   readonly editor = input.required<AbstractControl>();
@@ -67,6 +70,7 @@ export class ScheduleImpactComponent {
   constructor() {
     effect((cleanup) => {
       this.targetId();
+      this.relations();
       this.clear();
       const subscription = this.editor().valueChanges.subscribe(() => this.clear());
       cleanup(() => subscription.unsubscribe());

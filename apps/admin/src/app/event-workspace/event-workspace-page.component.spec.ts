@@ -79,7 +79,7 @@ describe('event workspace child lists', () => {
     await component.loadActivities();
     expect(component.activities()).toHaveLength(51);
     expect(component.activities().at(-1)?.id).toBe('event-50');
-    expect(listEvents).toHaveBeenCalledWith({ eventGroupId: 'group-1', skip: 50, take: 50 });
+    expect(listEvents).toHaveBeenCalledWith({ includeCanceled: true, eventGroupId: 'group-1', skip: 50, take: 50 });
   });
 
   it('does not fetch the overview child lists when opening settings', async () => {
@@ -95,8 +95,18 @@ describe('event workspace child lists', () => {
 
     expect(component.activities()).toHaveLength(51);
     expect(component.activities()[0]).toMatchObject({ id: 'event-0', eventGroupId: 'group-1' });
-    expect(listEvents).toHaveBeenNthCalledWith(1, { majorEventId: 'major-event-1', skip: 0, take: 50 });
-    expect(listEvents).toHaveBeenNthCalledWith(2, { majorEventId: 'major-event-1', skip: 50, take: 50 });
+    expect(listEvents).toHaveBeenNthCalledWith(1, {
+      includeCanceled: true,
+      majorEventId: 'major-event-1',
+      skip: 0,
+      take: 50,
+    });
+    expect(listEvents).toHaveBeenNthCalledWith(2, {
+      includeCanceled: true,
+      majorEventId: 'major-event-1',
+      skip: 50,
+      take: 50,
+    });
     expect(listEventGroups).toHaveBeenCalledTimes(canReadGroups ? 1 : 0);
   });
 

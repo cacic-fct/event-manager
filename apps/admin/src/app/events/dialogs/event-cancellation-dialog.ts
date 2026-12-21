@@ -1,7 +1,7 @@
 import { TwemojiComponent } from '@cacic-fct/shared-angular';
 import { MatIconModule } from '@angular/material/icon';
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, Injector, inject, signal, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -92,6 +92,16 @@ export class EventCancellationDialog {
   );
   private readonly dialog = inject(MatDialogRef<EventCancellationDialog>);
   private readonly api = inject(GraphqlHttpService);
+  private readonly injector = inject(Injector);
+  private readonly primaryAction = viewChild<unknown, ElementRef<HTMLButtonElement>>('primaryAction', {
+    read: ElementRef,
+  });
+
+  showPreview(preview: EventCancellationPreview | null) {
+    this.preview.set(preview);
+    afterNextRender(() => this.primaryAction()?.nativeElement.focus(), { injector: this.injector });
+  }
+
   readonly forceSlots = signal(false);
   readonly move = signal(false);
   readonly target = signal<EventTargetSelection | null>(null);
@@ -133,9 +143,9 @@ export class EventCancellationDialog {
         }),
       );
       if (plan) this.dialog.close(result);
-      else this.preview.set(result);
+      else this.showPreview(result);
     } catch (error) {
-      this.preview.set(null);
+      this.showPreview(null);
       this.error.set(error instanceof Error ? error.message : 'Confira os dados e as permissões e tente novamente.');
     } finally {
       this.dialog.disableClose = false;

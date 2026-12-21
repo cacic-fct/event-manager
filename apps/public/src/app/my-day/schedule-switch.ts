@@ -1,3 +1,4 @@
+import { AuthService } from '@cacic-fct/shared-angular/auth';
 import { MyDayStore } from './my-day.store';
 import { ScheduleSessionComponent } from './schedule-session.component';
 import { HttpClient } from '@angular/common/http';
@@ -13,7 +14,7 @@ import type {
   ScheduleChange,
   ScheduleSwitchReview,
 } from '@cacic-fct/event-manager-public-contracts';
-import { filter, map, switchMap, tap } from 'rxjs';
+import { filter, map, switchMap } from 'rxjs';
 import { graphqlError } from '../shared/rate-limit-error';
 
 const fields = 'id name emoji startDate endDate locationName';
@@ -69,6 +70,7 @@ export class ScheduleSwitchDialog {
 
 export function requiresSwitch(change: ScheduleChange): boolean {
   return (
+    change.confirmed &&
     !change.restriction &&
     (change.kind === 'MOVED' ||
       change.kind === 'CANCELED' ||
@@ -92,17 +94,49 @@ export class ScheduleSwitchService {
       query CurrentUserScheduleChanges {
         currentUserScheduleChanges {
           revision reviewed kind previousName replacementId previousStart previousEnd previousLocation
-          majorEventId ranked confirmed restriction event { ${fields} } conflicts { ${fields} }
+          majorEventId eventGroupId ranked confirmed restriction event { ${fields} } conflicts { ${fields} }
         }
       }`,
       {},
     );
   }
 
-  private readonly unavailable = new Map<string, number>();
+  private deferredFor?: string;
+  private readonly deferredRevisions = new Set<string>();
+  private pauseUntil = 0;
+
+  private syncOwner() {
+    const owner = this.injector.get(AuthService).user()?.sub;
+    if (owner === this.deferredFor) return;
+    this.deferredFor = owner;
+    this.deferredRevisions.clear();
+    this.pauseUntil = 0;
+  }
+
+  defer(change?: ScheduleChange) {
+    this.syncOwner();
+    if (change) this.deferredRevisions.add(change.revision);
+    else this.pauseUntil = Date.now() + 60_000;
+  }
+
+  interruptionsPaused(): boolean {
+    this.syncOwner();
+    return this.pauseUntil > Date.now();
+  }
 
   needsSwitch(change: ScheduleChange): boolean {
-    return requiresSwitch(change) && (this.unavailable.get(change.revision) ?? 0) <= Date.now();
+    this.syncOwner();
+    return requiresSwitch(change) && !this.deferredRevisions.has(change.revision);
+  }
+
+  acknowledge(change: ScheduleChange) {
+    return this.query<boolean>(
+      'acknowledgeScheduleChange',
+      `mutation AcknowledgeScheduleChange($eventId: String!, $revision: String!) {
+        acknowledgeScheduleChange(eventId: $eventId, revision: $revision)
+      }`,
+      { eventId: change.event.id, revision: change.revision },
+    );
   }
 
   alternatives(change: ScheduleChange) {
@@ -115,12 +149,6 @@ export class ScheduleSwitchService {
         }
       }`,
       { eventId: change.event.id, majorEventId: change.majorEventId },
-    ).pipe(
-      tap((options) => {
-        // No standalone registration editor exists when all compatible sessions are full.
-        if (!change.majorEventId && !options.length) this.unavailable.set(change.revision, Date.now() + 60000);
-        else this.unavailable.delete(change.revision);
-      }),
     );
   }
 
@@ -188,7 +216,9 @@ export function recoveryParams(route: ActivatedRoute) {
     route.queryParamMap.pipe(
       map((params) => {
         const fromEventId = params.get('trocar');
-        return fromEventId ? { fromEventId, suggestion: params.get('alternativa') } : null;
+        return fromEventId
+          ? { fromEventId, sourceGroupId: params.get('grupoOrigem'), suggestion: params.get('alternativa') }
+          : null;
       }),
     ),
     { initialValue: null },
@@ -199,14 +229,16 @@ export function prepareRecoverySelection(
   selection: Set<string>,
   events: PublicEvent[],
   required: ReadonlySet<string>,
-  recovery: { fromEventId: string; suggestion: string | null } | null,
+  recovery: { fromEventId: string; sourceGroupId?: string | null; suggestion: string | null } | null,
 ) {
   if (!recovery) return;
-  const source = events.find((event) => event.id === recovery.fromEventId);
+  const sourceGroupId =
+    recovery.sourceGroupId ?? events.find((event) => event.id === recovery.fromEventId)?.eventGroupId;
+  if (!required.has(recovery.fromEventId)) selection.delete(recovery.fromEventId);
   const destination = events.find((event) => event.id === recovery.suggestion);
   for (const event of events) {
     if (required.has(event.id)) continue;
-    if (event.id === source?.id || (source?.eventGroupId && event.eventGroupId === source.eventGroupId)) {
+    if (sourceGroupId && event.eventGroupId === sourceGroupId) {
       selection.delete(event.id);
     }
     if (

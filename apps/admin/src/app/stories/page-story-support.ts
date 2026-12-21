@@ -633,14 +633,16 @@ function createEventsStoryService(formBuilder: FormBuilder, args: PageStoryArgs)
     },
   ];
 
+  const eventList = signal(events);
+  const selection = signal(selectedEvent);
   return {
     unsavedChanges: signal(false),
     majorEvents: signal(majorEvents),
     loading: signal(args.mode === 'loading'),
-    events: signal(events),
+    events: eventList,
     eventDraftsByEventId: signal<Record<string, EventDraft[]>>(draftsByEventId),
     eventsPagination: createWorkspaceListPagination(),
-    selectedEvent: signal(selectedEvent),
+    selectedEvent: selection,
     selectedEventDraft: signal(draft),
     eventAudienceInvitations: signal(
       selectedEvent?.audienceInvitations?.map(
@@ -710,6 +712,11 @@ function createEventsStoryService(formBuilder: FormBuilder, args: PageStoryArgs)
     resetEventForm: () => undefined,
     cloneEvent: async () => undefined,
     deleteEventFromList: async () => undefined,
+    cancelEvent: async (event: Event) => {
+      const canceled = { ...event, canceledAt: storyNow };
+      eventList.update((items) => items.map((item) => (item.id === event.id ? canceled : item)));
+      if (selection()?.id === event.id) selection.set(canceled);
+    },
     openEventPublication: () => undefined,
     chooseSelectedEventVersion: () => undefined,
     deleteDraftsForSelectedEvent: () => undefined,

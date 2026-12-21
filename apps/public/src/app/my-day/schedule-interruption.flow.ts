@@ -27,6 +27,7 @@ export class ScheduleInterruptionFlow implements InterruptionFlow {
     if (
       !this.auth.isAuthenticated() ||
       !this.network.isOnline() ||
+      this.api.interruptionsPaused() ||
       currentUrl.startsWith('/schedule-changes') ||
       /^\/event\/[^/?]+\?.*\btrocar=/.test(currentUrl)
     )
@@ -35,10 +36,11 @@ export class ScheduleInterruptionFlow implements InterruptionFlow {
     return this.api.changes().pipe(
       map((items) => {
         const required = items.find((item) => this.api.needsSwitch(item));
-        const pending = required ?? items.find((item) => !item.reviewed && !requiresSwitch(item));
-        if (!pending || owner !== this.auth.user()?.sub) return null;
+        const notices = items.filter((item) => !item.reviewed && !requiresSwitch(item));
+        const revisions = required ? [required.revision] : notices.map((item) => item.revision).sort();
+        if (!revisions.length || owner !== this.auth.user()?.sub) return null;
         return {
-          id: 'schedule:' + pending.revision,
+          id: 'schedule:' + revisions.join(','),
           persistent: Boolean(required),
           priority: 'NORMAL' as const,
           priorityOrder: INTERRUPTION_PRIORITY_ORDERS.SCHEDULE_CHANGE,

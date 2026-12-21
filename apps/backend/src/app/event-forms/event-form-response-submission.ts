@@ -122,6 +122,15 @@ export async function submitResponseForPerson(
   };
 }
 
+export function availableEventFormLinkWhere(now: Date): Prisma.EventFormLinkWhereInput {
+  return {
+    AND: [
+      { OR: [{ availableFrom: null }, { availableFrom: { lte: now } }] },
+      { OR: [{ availableUntil: null }, { availableUntil: { gt: now } }] },
+    ],
+  };
+}
+
 export async function assertRequiredSubscriptionFlowResponses(
   tx: Prisma.TransactionClient,
   personId: string,
@@ -153,10 +162,7 @@ export async function assertRequiredSubscriptionFlowResponses(
           },
         },
       ],
-      AND: [
-        { OR: [{ availableFrom: null }, { availableFrom: { lte: now } }] },
-        { OR: [{ availableUntil: null }, { availableUntil: { gt: now } }] },
-      ],
+      ...availableEventFormLinkWhere(now),
       form: {
         deletedAt: null,
         publicationState: PublicationState.PUBLISHED,

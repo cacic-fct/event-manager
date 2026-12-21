@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NovuNotificationsService } from '../notifications/novu-notifications.service';
 import { ANONYMOUS_AUDIENCE, audienceContext, eventAudienceWhere } from '../audiences/audience-context';
 import { EventAudienceService } from '../audiences/event-audience.service';
+import { scheduleChanges } from '../current-user/recovery/changes';
 import { PUBLIC_EVENT_WHERE } from '../public-events/models';
 import {
   EVENT_INFORMATION_QUEUE,
@@ -72,6 +73,12 @@ export class EventInformationProcessor extends WorkerHost {
             select: { name: true },
           });
           if (!event) continue;
+          if (!canceled) {
+            const changes = await audienceContext.run(principal, () =>
+              scheduleChanges(this.prisma, person.id, new Date(), person.userId ?? undefined, eventId),
+            );
+            if (!changes.some((item) => !item.reviewed && item.kind === 'MOVED')) continue;
+          }
           const sent = await this.notifications.notifyScheduleChange({
             eventId,
             eventName: event.name,

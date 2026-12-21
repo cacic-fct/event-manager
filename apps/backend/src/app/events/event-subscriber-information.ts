@@ -8,6 +8,15 @@ export interface EventInformationJob {
   revision: string;
 }
 
+export function recordScheduleNotification(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  revision: Date,
+  canceled: boolean,
+) {
+  return tx.eventScheduleNotificationOutbox.create({ data: { eventId, revision, canceled } });
+}
+
 /** Direct/group registrations and selected/automatic major-event registrations share this access rule. */
 export function eventSubscriberWhere(personId: string, before?: Date): Prisma.EventWhereInput {
   const subscription = { personId, deletedAt: null, ...(before ? { createdAt: { lte: before } } : {}) };

@@ -61,7 +61,7 @@
           @let target = option.events[0].id;
           <a
             [routerLink]="item.majorEventId ? registration() : ['/event', target]"
-            [queryParams]="{ trocar: item.event.id, alternativa: target }">
+            [queryParams]="{ trocar: item.event.id, alternativa: target, grupoOrigem: item.eventGroupId }">
             <span>
               @if (target === item.replacementId) {
                 <small>Indicação da organização</small>
@@ -81,7 +81,7 @@
         }
       }
       @if (item.majorEventId) {
-        <a [routerLink]="registration()" [queryParams]="{ trocar: item.event.id }">
+        <a [routerLink]="registration()" [queryParams]="{ trocar: item.event.id, grupoOrigem: item.eventGroupId }">
           <mat-icon>tune</mat-icon>
           <span>{{ item.ranked ? 'Escolher e ordenar outras atividades' : 'Escolher outras atividades' }}</span>
           <mat-icon>chevron_right</mat-icon>
@@ -89,4 +89,10 @@
       }
     </div>
   </section>
+}
+@if (!item.reviewed && !requiresSwitch(item)) {
+  @if (reviewError()) {
+    <p role="alert">{{ reviewError() }}</p>
+  }
+  <button matButton="tonal" [disabled]="savingReview()" (click)="acknowledge()">Confirmar leitura</button>
 }

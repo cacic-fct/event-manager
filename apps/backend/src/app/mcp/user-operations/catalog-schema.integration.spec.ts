@@ -1,3 +1,4 @@
+import { ScheduleRecoveryResolver } from '../../current-user/recovery/resolver';
 import { BadRequestException } from '@nestjs/common';
 import { coerceInputValue, isNonNullType, type GraphQLField, type GraphQLSchema } from 'graphql';
 import { USER_MCP_REST_WRITES } from './write-rest-catalog';
@@ -107,6 +108,7 @@ describe('user MCP catalog against the actual Nest schema', () => {
         CurrentUserEventSubscriptionsResolver,
         CurrentUserMajorEventSubscriptionsResolver,
         CurrentUserMyDayResolver,
+        ScheduleRecoveryResolver,
         CurrentUserParticipationEventsResolver,
         CurrentUserProfileResolver,
         CurrentUserSubscriptionFeedResolver,

@@ -40,11 +40,12 @@ export class ScheduleRecoveryResolver {
     const actor = this.users.getAuthenticatedUser(context);
     const { id: personId } = await this.users.requireCurrentPerson(context);
     return runSerializablePrismaTransaction(this.prisma, async (tx) => {
-      const changes = await scheduleChanges(tx, personId, new Date(), actor.sub);
+      const now = new Date();
+      const changes = await scheduleChanges(tx, personId, now, actor.sub);
       const change = changes.find((item) => item.event.id === eventId && item.revision === revision);
       if (!change) throw new ConflictException('A programação mudou. Atualize e confira novamente.');
       if (change.reviewed) return true;
-      const data = { reviewedScheduleRevision: revision };
+      const data = { reviewedScheduleRevision: revision, reviewedScheduleAt: now };
       const enrollment = change.confirmed
         ? await tx.eventSubscription.findFirstOrThrow({
             where: { personId, eventId, deletedAt: null },

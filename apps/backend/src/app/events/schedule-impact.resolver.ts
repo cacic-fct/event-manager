@@ -99,7 +99,7 @@ export class ScheduleImpactResolver {
       isVirtual: edit.isVirtual ?? event.isVirtual,
       eventGroupId: edit.eventGroupId === undefined ? event.eventGroupId : edit.eventGroupId,
     }));
-    if (proposed.some((event) => event.endDate <= event.startDate)) {
+    if (proposed.some((event) => event.endDate < event.startDate)) {
       throw new BadRequestException('Confira os horários de início e fim.');
     }
     const periods = [...saved, ...proposed].map((event) => ({
@@ -127,9 +127,22 @@ export class ScheduleImpactResolver {
     const pending = new Set(
       saved.flatMap((event) => event.majorEventSelections.map((item) => item.subscription.personId)),
     );
+    const certificateGroup =
+      !('eventGroup' in original) || edit.eventGroupId === null
+        ? null
+        : edit.eventGroupId === undefined || edit.eventGroupId === original.eventGroupId
+          ? original.eventGroup
+          : ((await this.prisma.eventGroup.findFirst({
+              where: { id: edit.eventGroupId, deletedAt: null },
+              select: {
+                shouldIssueCertificate: true,
+                shouldIssueCertificateForNonPayingAttendees: true,
+                shouldIssueCertificateForNonSubscribedAttendees: true,
+              },
+            })) ?? { shouldIssueCertificate: false });
     const warnings = ruleChanges(
       original,
-      'eventGroup' in original ? normalizeEventCertificateSettings(edit, original.eventGroup) : input,
+      'eventGroup' in original ? normalizeEventCertificateSettings(edit, certificateGroup) : input,
     );
     if (edit.slots != null && edit.slots < participants.size) {
       warnings.push('Inscrições acima do novo limite de vagas: ' + (participants.size - edit.slots) + '.');

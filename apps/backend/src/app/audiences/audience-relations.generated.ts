@@ -547,6 +547,7 @@ export const AUDIENCE_RELATIONS = {
     },
   ],
   PublicationPreview: [],
+  EventScheduleNotificationOutbox: [],
   ExternalImportRecord: [],
   EventForm: [
     {
@@ -3304,6 +3305,15 @@ export const PRISMA_MODEL_IDENTITIES = {
         name: 'id',
         column: 'id',
       },
+    ],
+  },
+  EventScheduleNotificationOutbox: {
+    table: 'EventScheduleNotificationOutbox',
+    labelColumn: null,
+    idFields: [
+      { name: 'eventId', column: 'eventId' },
+      { name: 'revision', column: 'revision' },
+      { name: 'canceled', column: 'canceled' },
     ],
   },
   ExternalImportRecord: {

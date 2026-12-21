@@ -21,3 +21,10 @@ Na criação do evento, você precisará indicar um grupo já existente.
   - Emitir certificados para participantes que não frequentaram o evento inteiro. No certificado constarão apenas as partes que o participante frequentou.
   - Se essa opção estiver desabilitada, participantes que não frequentaram o evento inteiro não receberão certificado.
 
+
+
+## Comparar horários e regras do grupo
+
+Abra **Simular impacto** nas configurações do grupo para comparar a programação atual com deslocamentos de 30 e 60 minutos. O painel conta cada pessoa inscrita uma vez e destaca colisões de sala e palestrante. As atividades de um mesmo grupo podem compartilhar um horário sem que isso seja contado como conflito de inscrição.
+
+Confira o efeito das regras de presença, da emissão parcial e da emissão por atividade. Para efetivar uma mudança de horário ou [cancelar uma atividade](./02-Criar%20um%20evento.md), abra as configurações da atividade correspondente.

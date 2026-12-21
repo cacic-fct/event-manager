@@ -30,6 +30,7 @@ model EventSubscription {
   replacedEventId          String?
   replacedAt               DateTime?
   reviewedScheduleRevision String?
+  reviewedScheduleAt       DateTime?
 
   id String @id @default(uuid(7))
 
@@ -136,6 +137,7 @@ model MajorEventSubscriptionEventSelection {
   replacedEventId          String?
   replacedAt               DateTime?
   reviewedScheduleRevision String?
+  reviewedScheduleAt       DateTime?
 
   id String @id @default(uuid(7))
 

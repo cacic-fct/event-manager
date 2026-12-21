@@ -6,6 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '@cacic-fct/shared-angular/auth';
 import { NetworkStatusService } from '../shared/network-status.service';
 import { ScheduleChangeComponent } from './schedule-change.component';
+import type { ScheduleChange } from '@cacic-fct/event-manager-public-contracts';
 import { requiresSwitch, ScheduleSwitchService } from './schedule-switch';
 
 @Component({
@@ -25,16 +26,19 @@ import { requiresSwitch, ScheduleSwitchService } from './schedule-switch';
       } @else if (changes.error()) {
         <p role="alert">Não foi possível carregar as mudanças.</p>
         <button mat-button (click)="changes.reload()">Tentar novamente</button>
+        <a mat-button routerLink="/menu" (click)="defer()">Voltar ao menu</a>
       } @else if (pending(); as change) {
         @if (requiresSwitch(change)) {
           <app-schedule-change [change]="change" />
         } @else {
           @for (notice of unreviewed(); track notice.revision) {
-            <app-schedule-change [change]="notice" />
+            <app-schedule-change [change]="notice" (reviewed)="changes.reload()" />
           }
         }
-        @if (!requiresSwitch(change) || noVacancy()) {
+        @if (!requiresSwitch(change)) {
           <a class="continue" matButton="tonal" routerLink="/menu">Voltar ao menu</a>
+        } @else if (canDefer()) {
+          <a class="continue" matButton="tonal" routerLink="/menu" (click)="defer(change)">Rever mais tarde</a>
         }
       } @else {
         <p>Tudo em dia.</p>
@@ -93,10 +97,14 @@ export class ScheduleChangesPage {
   private readonly auth = inject(AuthService);
   readonly requiresSwitch = requiresSwitch;
   private readonly current = viewChild(ScheduleChangeComponent);
-  readonly noVacancy = computed(() => {
+  readonly canDefer = computed(() => {
     const options = this.current()?.options;
-    return !this.pending()?.majorEventId && options?.status() === 'resolved' && !options.value()?.length;
+    return Boolean(options?.error()) || (options?.status() === 'resolved' && !options.value()?.length);
   });
+
+  defer(change?: ScheduleChange) {
+    this.api.defer(this.current()?.options.error() ? undefined : change);
+  }
   private readonly focusId = inject(ActivatedRoute).snapshot.queryParamMap.get('atividade');
   readonly history = computed(() =>
     [...(this.changes.value() ?? [])].sort(

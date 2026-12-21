@@ -1,3 +1,4 @@
+import { recordScheduleNotification } from './event-subscriber-information';
 import { assertEventLocation, normalizeEventLocation } from './event-location';
 import { PUBLICATION_EVENT_SELECT } from '../publishing/publishing.selects';
 import { normalizeTwitchChannel, normalizeYoutubeCode } from '@cacic-fct/shared-livestream';
@@ -734,6 +735,7 @@ export class EventsResolver {
           tx,
         );
       }
+      if (rescheduled) await recordScheduleNotification(tx, updated.id, updated.updatedAt, false);
       return updated;
     });
     if (event) {
@@ -741,7 +743,7 @@ export class EventsResolver {
         await this.postCommitEffects.syncEvent(id);
         return event;
       }
-      if (rescheduled) await this.postCommitEffects.scheduleChanged?.(event.id, event.updatedAt, 'RESCHEDULED');
+      if (rescheduled) this.postCommitEffects.requestScheduleNoticeFlush();
       if (audienceChange) {
         await this.audienceInvitations.notifyInvited(
           { type: 'EVENT', id: event.id, name: event.name },

@@ -13,6 +13,7 @@ export type MyDayStoryState = 'ready' | 'offline' | 'empty' | 'loading' | 'error
 
 export interface MyDayStoryControls {
   state: MyDayStoryState;
+  scheduleChange?: boolean;
   userName: string;
   currentEvent: boolean;
   nextEvent: boolean;
@@ -125,6 +126,24 @@ export function createMyDayStoryData(controls: MyDayStoryControls): CurrentUserM
     selectedDate: myDayDateKey(now),
     minimumDate: myDayDateKey(new Date(now.getFullYear(), now.getMonth() - 1, now.getDate())),
     hasContent: !isEmpty,
+    changes:
+      controls.scheduleChange && nextEvent
+        ? [
+            {
+              kind: 'MOVED',
+              revision: 'demo',
+              reviewed: false,
+              event: { ...nextEvent, locationName: 'Laboratório 3' },
+              previousStart: minutesFrom(nextStart, -120).toISOString(),
+              previousEnd: minutesFrom(nextEnd, -120).toISOString(),
+              previousLocation: 'Sala 4',
+              ranked: true,
+              confirmed: true,
+              majorEventId: 'major',
+              conflicts: [{ id: 'other', name: 'Oficina de robótica', startDate: nextStart.toISOString() }],
+            },
+          ]
+        : [],
     currentEvent,
     nextEvent,
     laterEvents,

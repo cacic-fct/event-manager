@@ -56,6 +56,9 @@ export class ScheduleChange {
   @Field(() => String, { nullable: true })
   majorEventId?: string | null;
 
+  @Field(() => String, { nullable: true })
+  eventGroupId?: string | null;
+
   @Field(() => Boolean)
   ranked!: boolean;
 

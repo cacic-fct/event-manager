@@ -239,3 +239,12 @@ model PublicationPreview {
   @@index([trimAfter], map: "public_content_previews_trimAfter_idx")
   @@map("publication_previews")
 }
+
+model EventScheduleNotificationOutbox {
+  eventId  String
+  revision DateTime
+  canceled Boolean
+
+  @@id([eventId, revision, canceled])
+  @@index([revision])
+}

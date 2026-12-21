@@ -61,13 +61,13 @@
 </mat-dialog-content>
 <mat-dialog-actions align="end">
   @if (preview(); as plan) {
-  <button mat-button [disabled]="busy()" (click)="preview.set(null)">Voltar</button>
-  <button mat-flat-button class="cancel" [disabled]="busy()" (click)="run(plan)">
+  <button mat-button [disabled]="busy()" (click)="showPreview(null)">Voltar</button>
+  <button #primaryAction mat-flat-button class="cancel" [disabled]="busy()" (click)="run(plan)">
     {{ busy() ? 'Cancelando…' : 'Confirmar cancelamento' }}
   </button>
   } @else {
   <button mat-button [disabled]="busy()" mat-dialog-close>Voltar</button>
-  <button mat-flat-button [disabled]="busy() || (move() && !target())" (click)="run()">
+  <button #primaryAction mat-flat-button [disabled]="busy() || (move() && !target())" (click)="run()">
     {{ busy() ? 'Verificando…' : 'Revisar cancelamento' }}
   </button>
   }

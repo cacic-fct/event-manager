@@ -53,6 +53,12 @@ Evite trocar a estratégia sem planejar migração, porque isso cria caixas de n
 ## Workflows
 
 Os identificadores são contratos versionados no catálogo `apps/backend/src/app/notifications/novu-workflow-identifiers.ts`. Development e Production devem publicar os mesmos identificadores; as credenciais selecionam o ambiente. Alterações nesses contratos devem atualizar o catálogo, os testes e os workflows no Novu em conjunto.
+### Alterações na programação
+
+A alteração e a intenção de notificar são persistidas na mesma transação. O backend enfileira o aviso após a confirmação e tenta novamente a cada 30 segundos se o Redis estiver indisponível. Antes de enviar um aviso de reagendamento, o processador verifica se a pessoa ainda tem uma mudança de horário para conferir.
+
+Publique o workflow **event-schedule-changed** como **Critical** em cada ambiente, com In-App e Push. Use `title`, `body`, `actionLabel` e `redirectUrl` do payload. O destino é `/app/schedule-changes`. A fila de informações do evento envia o aviso após a confirmação do cancelamento ou da mudança de horário. O identificador de transação combina evento, revisão e assinante para evitar duplicação nas tentativas.
+
 ### Configuração dos templates
 
 Cada workflow usa primeiro um passo **In-App** e depois um passo **Push**, com Novu Inbox e a integração Push Webhook ativos no mesmo ambiente. Os workflows opcionais permitem que a pessoa altere suas preferências por canal.

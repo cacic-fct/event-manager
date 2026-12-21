@@ -57,11 +57,13 @@ const enrollmentSelect = {
   replacedAt: true,
   replacedEventId: true,
   reviewedScheduleRevision: true,
+  reviewedScheduleAt: true,
 } as const;
 
 const parentSelect = {
   id: true,
   publicationState: true,
+  unpublishedAt: true,
   deletedAt: true,
   subscriptionStartDate: true,
   subscriptionEndDate: true,
@@ -92,9 +94,16 @@ export function registrationSchedule(event: Session, since: Date, edits: Audit[]
   return previous;
 }
 
-export async function scheduleChanges(tx: Prisma.TransactionClient, personId: string, now: Date, userId?: string) {
+export async function scheduleChanges(
+  tx: Prisma.TransactionClient,
+  personId: string,
+  now: Date,
+  userId?: string,
+  eventId?: string,
+) {
   const registrations = await tx.event.findMany({
     where: {
+      id: eventId,
       endDate: { gt: now },
       sportsMatch: { is: null },
       OR: [
@@ -124,7 +133,10 @@ export async function scheduleChanges(tx: Prisma.TransactionClient, personId: st
       isPubliclyListed: true,
       majorEvent: { select: parentSelect },
       eventGroup: { select: { deletedAt: true, majorEvent: { select: parentSelect } } },
-      subscriptions: { where: { personId, deletedAt: null }, select: enrollmentSelect },
+      subscriptions: {
+        where: { personId, deletedAt: null },
+        select: { ...enrollmentSelect, eventGroupSubscriptionId: true },
+      },
       majorEventSelections: {
         where: {
           deletedAt: null,
@@ -136,6 +148,10 @@ export async function scheduleChanges(tx: Prisma.TransactionClient, personId: st
     orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
   });
   if (!registrations.length) return [];
+  const hiddenParentIds = registrations.flatMap((event) => {
+    const parent = event.majorEvent ?? event.eventGroup?.majorEvent;
+    return parent && parent.publicationState !== 'PUBLISHED' ? [parent.id] : [];
+  });
   const edits = await tx.auditLogEntry.findMany({
     where: {
       firstRecordedAt: {
@@ -147,11 +163,24 @@ export async function scheduleChanges(tx: Prisma.TransactionClient, personId: st
           ),
         ),
       },
-      entityType: 'EVENT',
-      entityId: { in: registrations.map((event) => event.id) },
-      changedFields: { hasSome: [...scheduleFields, 'isPubliclyListed', 'publicationState'] },
+      OR: [
+        {
+          entityType: 'EVENT',
+          entityId: { in: registrations.map((event) => event.id) },
+          changedFields: { hasSome: [...scheduleFields, 'isPubliclyListed', 'publicationState'] },
+        },
+        ...(hiddenParentIds.length
+          ? [
+              {
+                entityType: 'MAJOR_EVENT' as const,
+                entityId: { in: hiddenParentIds },
+                changedFields: { has: 'publicationState' },
+              },
+            ]
+          : []),
+      ],
     },
-    select: { entityId: true, firstRecordedAt: true, before: true, changedFields: true },
+    select: { entityType: true, entityId: true, firstRecordedAt: true, before: true, changedFields: true },
     orderBy: [{ firstRecordedAt: 'desc' }, { id: 'desc' }],
   });
   const relatedIds = registrations.flatMap((event) =>
@@ -169,7 +198,21 @@ export async function scheduleChanges(tx: Prisma.TransactionClient, personId: st
     : [];
   const relatedById = new Map(related.map((event) => [event.id, event]));
   const editsByEvent = new Map<string, Audit[]>();
+  const parentUnpublishedAt = new Map<string, Date>();
   for (const edit of edits) {
+    if (edit.entityType === 'MAJOR_EVENT') {
+      const before = edit.before;
+      if (
+        before &&
+        typeof before === 'object' &&
+        !Array.isArray(before) &&
+        before['publicationState'] === 'PUBLISHED' &&
+        !parentUnpublishedAt.has(edit.entityId)
+      ) {
+        parentUnpublishedAt.set(edit.entityId, edit.firstRecordedAt);
+      }
+      continue;
+    }
     const history = editsByEvent.get(edit.entityId) ?? [];
     history.push(edit);
     editsByEvent.set(edit.entityId, history);
@@ -192,22 +235,20 @@ export async function scheduleChanges(tx: Prisma.TransactionClient, personId: st
       event.publicationState !== 'PUBLISHED' ||
       !event.isPubliclyListed ||
       (parent && parent.publicationState !== 'PUBLISHED');
+    const parentTransition = parent && (parent.unpublishedAt ?? parentUnpublishedAt.get(parent.id));
+    const parentUnpublished =
+      parentTransition && parentTransition > since && event.publicationState === 'PUBLISHED' && event.isPubliclyListed;
     // Hidden staff-only records have never been part of the participant's public schedule.
     if (
       hidden &&
       !removed &&
       !(event.unpublishedAt && event.unpublishedAt > since) &&
+      !parentUnpublished &&
       !history.some((edit) =>
         edit.changedFields.some((field) => field === 'isPubliclyListed' || field === 'publicationState'),
       )
     )
       continue;
-    // After an acknowledgement even a move back to the original time requires a new review.
-    const baseline = lastEdit && enrollment.reviewedScheduleRevision ? [lastEdit] : history;
-    const previous = predecessor ?? registrationSchedule(event, since, baseline);
-    const moved = +previous.startDate !== +event.startDate || +previous.endDate !== +event.endDate;
-    const relocated = session(previous).locationName !== session(event).locationName;
-    if (!removed && !hidden && !moved && !relocated && !enrollment.replacedAt) continue;
     const closed =
       parent &&
       ((parent.subscriptionStartDate && parent.subscriptionStartDate > now) ||
@@ -225,15 +266,6 @@ export async function scheduleChanges(tx: Prisma.TransactionClient, personId: st
           : event.startDate <= now
             ? 'O horário de início já passou.'
             : null;
-    const kind = removed
-      ? 'CANCELED'
-      : hidden
-        ? 'UNAVAILABLE'
-        : transferred
-          ? 'REPLACED'
-          : moved
-            ? 'MOVED'
-            : 'LOCATION';
     const revision = createHash('sha256')
       .update(
         JSON.stringify([
@@ -250,13 +282,30 @@ export async function scheduleChanges(tx: Prisma.TransactionClient, personId: st
           event.unpublishedAt,
           event.eventGroup?.deletedAt,
           event.replacementEventId,
+          ...(parentUnpublished ? [parentTransition] : []),
         ]),
       )
       .digest('hex');
+    const reviewed = enrollment.reviewedScheduleRevision === revision;
+    const baselineAt = enrollment.reviewedScheduleAt;
+    const baseline = !reviewed && baselineAt && baselineAt > since ? baselineAt : since;
+    const previous = predecessor ?? registrationSchedule(event, baseline, history);
+    const moved = +previous.startDate !== +event.startDate || +previous.endDate !== +event.endDate;
+    const relocated = session(previous).locationName !== session(event).locationName;
+    if (!removed && !hidden && !moved && !relocated && !enrollment.replacedAt) continue;
+    const kind = removed
+      ? 'CANCELED'
+      : hidden
+        ? 'UNAVAILABLE'
+        : transferred
+          ? 'REPLACED'
+          : moved
+            ? 'MOVED'
+            : 'LOCATION';
     changes.push({
       kind,
       revision,
-      reviewed: enrollment.reviewedScheduleRevision === revision,
+      reviewed,
       previousName: predecessor?.name,
       replacementId: replacement && !replacement.deletedAt ? replacement.id : null,
       event: hidden ? { id: event.id, name: 'Atividade indisponível' } : session(event),
@@ -264,11 +313,42 @@ export async function scheduleChanges(tx: Prisma.TransactionClient, personId: st
       previousEnd: hidden ? undefined : previous.endDate,
       previousLocation: hidden ? undefined : session(previous).locationName,
       majorEventId: parent?.id,
+      eventGroupId: restriction ? null : event.eventGroupId,
       ranked: Boolean(parent?.rankedSubscriptionEnabled),
       confirmed: Boolean(allocated),
       restriction,
       conflicts: [],
     });
+  }
+  const standaloneGroups = new Map(
+    registrations.flatMap((event) => {
+      const groupId = event.subscriptions[0]?.eventGroupSubscriptionId;
+      return groupId ? [[event.id, groupId] as const] : [];
+    }),
+  );
+  const groupIds = new Set<string>();
+  for (const change of changes) {
+    const groupId = standaloneGroups.get(change.event.id);
+    if (groupId && !change.majorEventId && !change.restriction) groupIds.add(groupId);
+  }
+  if (groupIds.size) {
+    const blocked = await tx.eventSubscription.findMany({
+      where: {
+        personId,
+        deletedAt: null,
+        eventGroupSubscriptionId: { in: [...groupIds] },
+        event: { OR: [{ startDate: { lte: now } }, { attendances: { some: { personId } } }] },
+      },
+      select: { eventGroupSubscriptionId: true },
+      distinct: ['eventGroupSubscriptionId'],
+    });
+    const blockedIds = new Set(blocked.map((seat) => seat.eventGroupSubscriptionId));
+    for (const change of changes) {
+      const groupId = standaloneGroups.get(change.event.id);
+      if (groupId && !change.restriction && blockedIds.has(groupId)) {
+        change.restriction = 'Não é possível trocar um grupo já iniciado ou com presença registrada.';
+      }
+    }
   }
   const movedIds = new Set(
     changes.filter((change) => change.kind === 'MOVED' || change.kind === 'REPLACED').map((change) => change.event.id),

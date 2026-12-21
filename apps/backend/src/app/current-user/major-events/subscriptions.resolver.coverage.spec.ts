@@ -1358,3 +1358,140 @@ function createUpsertTransaction(
     },
   };
 }
+
+describe('confirmed major-event schedule recovery', () => {
+  function setup(ranked: boolean) {
+    const harness = createHarness();
+    const major = majorEventRecord({
+      rankedSubscriptionEnabled: ranked,
+      isPaymentRequired: true,
+      publicationState: 'PUBLISHED',
+    });
+    const subscription = {
+      ...subscriptionRecord(major),
+      subscriptionStatus: 'CONFIRMED',
+      updatedAt: new Date(),
+      sportsTournamentParticipants: [],
+      selectedEvents: [{ id: 'old' }],
+    };
+    const old = {
+      ...eventRecord('old'),
+      majorEvent: major,
+      majorEventId: major.id,
+      deletedAt: new Date(),
+      subscriptions: [{ createdAt: new Date(Date.now() - 5000) }],
+      attendances: [],
+      publicationState: 'PUBLISHED',
+      majorEventSelections: [{ subscription, createdAt: new Date(Date.now() - 5000) }],
+    };
+    const event = eventRecord('new');
+    const completed = {
+      ...old,
+      id: 'completed',
+      deletedAt: null,
+      startDate: new Date(0),
+      endDate: new Date(1000),
+    };
+    const tx = {
+      ...createUpsertTransaction(major, event, subscription),
+      auditLogEntry: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    tx.event.findMany
+      .mockReset()
+      .mockImplementation(({ select }: { select: Record<string, unknown> }) =>
+        select['attendances'] ? [old, completed] : select['subscriptions'] ? [old] : [event],
+      );
+    tx.majorEventSubscription.findFirst.mockReset().mockResolvedValue(subscription);
+    tx.majorEventSubscriptionEventSelection.findMany.mockResolvedValue([{ eventId: 'old' }, { eventId: 'completed' }]);
+    harness.prisma.majorEvent.findFirst.mockResolvedValue(major);
+    harness.prisma.event.findMany.mockResolvedValue([event]);
+    harness.prisma.$transaction.mockImplementation((operation: (transaction: unknown) => Promise<unknown>) =>
+      operation(tx),
+    );
+    harness.majorEventSubscriptions.resolveSelfServicePayment.mockReturnValue({
+      amountPaid: 4500,
+      paymentTier: 'student',
+    });
+    harness.majorEventSubscriptions.resolveRankedDesiredCounts.mockReturnValue({ desiredCourses: 1 });
+    harness.majorEventSubscriptions.allocateRankedEventIds.mockReturnValue(['new']);
+    harness.majorEventSubscriptions.resolveNextSubscriptionStatus.mockReturnValue('WAITING_RECEIPT_UPLOAD');
+    const input = { majorEventId: major.id, fromEventId: 'old', selectedEventIds: ['new'], paymentTier: 'student' };
+    return { ...harness, input, tx, old, event };
+  }
+
+  it.each([false, true])(
+    'previews with no writes, commits the reviewed seats and preserves payment (ranked %s)',
+    async (ranked) => {
+      const { resolver, tx, auditLog, input, user } = setup(ranked);
+      const review = await resolver.reviewMajorSwitch(input, {});
+      expect(review).toMatchObject({ ranked, leaving: [{ id: 'old' }], joining: [{ id: 'new' }] });
+      expect(tx.majorEventSubscription.update).not.toHaveBeenCalled();
+      expect(tx.eventSubscription.updateMany).not.toHaveBeenCalled();
+      expect(auditLog.record).not.toHaveBeenCalled();
+      const command = { ...input, reviewRevision: review.revision };
+      if (ranked) {
+        await expect(resolver.upsertCurrentUserMajorEventSubscription(command, {})).rejects.toThrow('Confirme');
+        expect(tx.eventSubscription.updateMany).not.toHaveBeenCalled();
+      }
+      await resolver.upsertCurrentUserMajorEventSubscription({ ...command, confirmRankedSwap: ranked }, {});
+      const data = tx.majorEventSubscription.update.mock.calls[0][0].data;
+      for (const key of ['subscriptionStatus', 'paymentTier', 'amountPaid', 'paymentDate']) {
+        expect(data).not.toHaveProperty(key);
+      }
+      expect(tx.eventSubscription.updateMany.mock.calls[0][0].where.eventId.in).toEqual(['old']);
+      expect(tx.eventSubscription.createMany.mock.calls[0][0].data[0].eventId).toEqual('new');
+      expect(auditLog.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actor: user,
+          scope: { majorEventId: 'major-1', permission: 'subscription#update' },
+          metadata: { previousAllocation: ['old', 'completed'], allocation: ['new', 'completed'] },
+        }),
+        tx,
+      );
+    },
+  );
+
+  it('refuses a tier change, stale review and a replacement that lost capacity', async () => {
+    const { resolver, tx, input, event, majorEventSubscriptions } = setup(false);
+    const review = await resolver.reviewMajorSwitch(input, {});
+    const command = { ...input, reviewRevision: review.revision };
+    majorEventSubscriptions.resolveSelfServicePayment
+      .mockReturnValueOnce({ paymentTier: 'other' })
+      .mockReturnValueOnce({ paymentTier: 'other' });
+    await expect(resolver.upsertCurrentUserMajorEventSubscription(command, {})).rejects.toThrow('mesma faixa');
+    event.startDate = new Date(+event.startDate + 60000);
+    await expect(resolver.upsertCurrentUserMajorEventSubscription(command, {})).rejects.toThrow('Revise');
+    Object.assign(event, { slots: 1 });
+    tx.eventSubscription.groupBy.mockResolvedValue([{ eventId: 'new', _count: { _all: 1 } }]);
+    await expect(resolver.upsertCurrentUserMajorEventSubscription(command, {})).rejects.toThrow('sem vagas');
+    expect(tx.eventSubscription.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+it('returns cancellation history only from the current registration and its own major event', async () => {
+  const { prisma, resolver } = createHarness();
+  const subscription = subscriptionRecord(majorEventRecord(), { canceledEventIds: ['old'] });
+  prisma.majorEventSubscription.findFirst.mockResolvedValue(subscription);
+  prisma.event.findMany.mockResolvedValue([{ id: 'old' }]);
+  const schema = buildSchema(
+    'type Query { subscription: Subscription } type Subscription { canceledEvents: [Activity] } type Activity { id: ID }',
+  );
+  const query = () =>
+    graphql({
+      schema,
+      source: '{ subscription { canceledEvents { id } } }',
+      rootValue: {
+        subscription: (_args: unknown, _context: unknown, info: GraphQLResolveInfo) =>
+          resolver.currentUserMajorEventSubscription('major-1', {}, info),
+      },
+    });
+  expect((await query()).data?.subscription).toEqual({ canceledEvents: [{ id: 'old' }] });
+  expect(prisma.event.findMany.mock.calls[0][0].where).toMatchObject({
+    id: { in: ['old'] },
+    canceledAt: { not: null },
+    AND: [{ OR: expect.arrayContaining([{ majorEventId: 'major-1' }]) }],
+  });
+  prisma.majorEventSubscription.findFirst.mockResolvedValue({ ...subscription, canceledEventIds: [] });
+  expect((await query()).data?.subscription).toEqual({ canceledEvents: null });
+  expect(prisma.event.findMany).toHaveBeenCalledTimes(1);
+});

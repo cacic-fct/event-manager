@@ -7,7 +7,7 @@
   font: var(--mat-sys-body-medium);
   font-variant-numeric: tabular-nums;
 }
-.trigger,
+.trigger-content,
 header,
 .line,
 .legend,
@@ -18,28 +18,13 @@ header,
   gap: 0.75rem;
 }
 .trigger {
-  background: transparent;
-  text-align: left;
-  border: 0;
-  border-radius: inherit;
-  color: inherit;
-  font: inherit;
-  padding: 0.8rem 1rem;
   width: 100%;
-  cursor: pointer;
+  min-height: 48px;
+  border-radius: inherit;
+  text-align: left;
 }
-.trigger:hover {
-  background: var(--mat-sys-surface-container-low);
-}
-.trigger:focus-visible {
-  outline: 2px solid var(--mat-sys-primary);
-  outline-offset: -3px;
-}
-.trigger > span {
+.trigger-content strong {
   flex: 1;
-}
-.trigger mat-icon {
-  color: var(--mat-sys-primary);
 }
 section {
   padding: 1rem;

@@ -27,6 +27,25 @@ const eventRecord = (overrides: Partial<EventPostCommitRecord> = {}): EventPostC
 });
 
 describe('EventPostCommitEffectsService', () => {
+  it('keeps a schedule notice until the queue accepts it and retries with the same job ID', async () => {
+    const outbox = { deleteMany: jest.fn() };
+    const queue = { add: jest.fn().mockRejectedValueOnce(new Error('Redis unavailable')).mockResolvedValue({}) };
+    const service = new EventPostCommitEffectsService(
+      { eventScheduleNotificationOutbox: outbox } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      undefined,
+      queue as never,
+    );
+    const revision = new Date('2030-04-01T12:00:00Z');
+    await service.scheduleChanged('event', revision, 'RESCHEDULED');
+    expect(outbox.deleteMany).not.toHaveBeenCalled();
+    await service.scheduleChanged('event', revision, 'RESCHEDULED');
+    expect(queue.add.mock.calls[0]).toEqual(queue.add.mock.calls[1]);
+    expect(outbox.deleteMany).toHaveBeenCalledWith({ where: { eventId: 'event', revision, canceled: false } });
+  });
+
   it('runs the shared event sitemap, search, and notification effects', async () => {
     const typesense = { upsertEvent: jest.fn(), deleteEvent: jest.fn() };
     const sitemap = { refresh: jest.fn().mockResolvedValue([]) };

@@ -99,6 +99,7 @@ export interface ScheduleChange {
   previousEnd?: DateTimeString | null;
   previousLocation?: string | null;
   majorEventId?: string | null;
+  eventGroupId?: string | null;
   ranked: boolean;
   confirmed: boolean;
   restriction?: string | null;

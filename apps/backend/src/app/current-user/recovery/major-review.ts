@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { EventRecord } from '../selects';
-import { requireChange, session, sessionSelect, switchReview } from './changes';
+import { overlaps, requireChange, session, sessionSelect, switchReview } from './changes';
 
 export async function majorReview(
   tx: Prisma.TransactionClient,
@@ -12,6 +12,7 @@ export async function majorReview(
   ranked: boolean,
   allocation: string[],
   selected: EventRecord[],
+  selectableIds: ReadonlySet<string>,
   subscription: { id: string; updatedAt: Date; paymentTier: string | null },
 ) {
   await requireChange(tx, personId, sourceId, majorEventId, now);
@@ -19,20 +20,33 @@ export async function majorReview(
     where: {
       OR: [{ majorEventId }, { majorEventId: null, eventGroup: { majorEventId } }],
       subscriptions: { some: { personId, deletedAt: null } },
-      majorEventSelections: { some: { subscriptionId: subscription.id, deletedAt: null } },
     },
     select: {
       ...sessionSelect,
       publicationState: true,
       isPubliclyListed: true,
+      deletedAt: true,
+      majorEventSelections: {
+        where: { subscriptionId: subscription.id, deletedAt: null },
+        select: { id: true },
+      },
       attendances: { where: { personId }, select: { personId: true } },
     },
     orderBy: { id: 'asc' },
   });
-  const previousIds = new Set(current.map((event) => event.id));
-  const nextIds = new Set(allocation);
-  const leaving = current.filter((event) => !nextIds.has(event.id));
+  const ownedIds = new Set(current.filter((event) => !event.deletedAt).map((event) => event.id));
+  const previous = current.filter((event) => event.majorEventSelections.length);
+  const previousIds = new Set(previous.map((event) => event.id));
+  const preserved = previous.filter(
+    (event) =>
+      event.id !== sourceId &&
+      (event.startDate <= now || event.attendances.length || (!event.deletedAt && !selectableIds.has(event.id))),
+  );
+  const preservedIds = preserved.map((event) => event.id);
+  const nextIds = new Set([...allocation, ...preservedIds]);
+  const leaving = previous.filter((event) => !nextIds.has(event.id));
   const joining = selected.filter((event) => nextIds.has(event.id) && !previousIds.has(event.id));
+  const newSeats = joining.filter((event) => !ownedIds.has(event.id));
   if (!leaving.some((event) => event.id === sourceId)) {
     throw new BadRequestException('Retire a atividade alterada da nova seleção para concluir a troca.');
   }
@@ -46,13 +60,18 @@ export async function majorReview(
       'A troca inclui uma atividade já iniciada, com presença ou fora do período de inscrição.',
     );
   }
-  const counts = await tx.eventSubscription.groupBy({
-    by: ['eventId'],
-    where: { deletedAt: null, eventId: { in: joining.map((event) => event.id) } },
-    _count: { _all: true },
-  });
+  if (joining.some((event) => preserved.some((other) => !other.deletedAt && overlaps(event, other)))) {
+    throw new BadRequestException('Uma das novas atividades coincide com uma inscrição mantida.');
+  }
+  const counts = newSeats.length
+    ? await tx.eventSubscription.groupBy({
+        by: ['eventId'],
+        where: { deletedAt: null, eventId: { in: newSeats.map((event) => event.id) } },
+        _count: { _all: true },
+      })
+    : [];
   const seats = new Map(counts.map((row) => [row.eventId, row._count._all]));
-  if (joining.some((event) => event.slots != null && (seats.get(event.id) ?? 0) >= event.slots)) {
+  if (newSeats.some((event) => event.slots != null && (seats.get(event.id) ?? 0) >= event.slots)) {
     throw new BadRequestException('Uma das atividades ficou sem vagas.');
   }
   const review = switchReview(
@@ -71,7 +90,8 @@ export async function majorReview(
       subscription.paymentTier,
       selected.map((event) => [event.id, event.startDate, event.endDate]),
       allocation,
+      preservedIds,
     ],
   );
-  return { review, previousIds: [...previousIds] };
+  return { review, previousIds: [...previousIds], preservedIds };
 }

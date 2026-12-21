@@ -1,3 +1,4 @@
+import { recordScheduleNotification } from './event-subscriber-information';
 import { Permission } from '@cacic-fct/shared-permissions';
 import { ConflictException, Logger } from '@nestjs/common';
 import { Args, Context, Mutation, Query, Resolver } from '@nestjs/graphql';
@@ -125,6 +126,7 @@ export class EventCancellationResolver {
             replacedEventId: id,
             replacedAt: now,
             reviewedScheduleRevision: null,
+            reviewedScheduleAt: null,
           };
           const seats = moving.flatMap((item) => (item.seatId ? [item.seatId] : []));
           const selections = moving.flatMap((item) => (item.selectionId ? [item.selectionId] : []));
@@ -196,12 +198,13 @@ export class EventCancellationResolver {
           },
           tx,
         );
-        return { canceledAt: now, ids, formIds: [...formIds], preview };
+        await recordScheduleNotification(tx, id, now, true);
+        return { ids, formIds: [...formIds], preview };
       },
       { timeout: 60000 },
     );
+    this.effects.requestScheduleNoticeFlush();
     const effects = await Promise.allSettled([
-      this.effects.scheduleChanged?.(id, result.canceledAt, 'CANCELED'),
       this.effects.syncEvents(result.ids),
       this.forms.emitResultsDeltas(result.formIds),
     ]);

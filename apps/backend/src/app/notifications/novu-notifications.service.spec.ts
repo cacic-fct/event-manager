@@ -858,6 +858,25 @@ describe('NovuNotificationsService', () => {
     await expect(service.deleteNotificationMessages('winner-transaction')).resolves.toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it.each([true, false])('uses the required schedule workflow for cancellation=%s', async (canceled) => {
+    const revision = new Date().toISOString();
+    await service.notifyScheduleChange({
+      eventId: 'event',
+      eventName: 'Oficina',
+      revision,
+      canceled,
+      recipient: { subscriberId: 'user' },
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      name: 'event-schedule-changed',
+      transactionId: `schedule:event:${revision}:user`,
+      payload: {
+        title: canceled ? 'Atividade cancelada' : 'Mudança de horário',
+        redirectUrl: '/app/schedule-changes?atividade=event',
+      },
+    });
+  });
+
   it('links subscriber information notices to the authenticated detail and uses an idempotent revision', async () => {
     const revision = new Date().toISOString();
     await service.notifyEventSubscriberInformation({
