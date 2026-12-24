@@ -309,7 +309,7 @@ import { TurnstileService } from './turnstile/turnstile.service';
 import { RateLimitGuard } from './rate-limit/rate-limit.guard';
 import { RateLimitService } from './rate-limit/rate-limit.service';
 import { validateBackendEnvironment } from './config/environment.validation';
-import { redisProvider } from './redis/redis.provider';
+import { realtimeRedisProvider, redisProvider } from './redis/redis.provider';
 import { createNoopQueueProviders } from './queues/noop-queue.providers';
 import { BackendFeatureFlagService } from './feature-flags/backend-feature-flags';
 import { ServerVersionResolver } from './server-version/server-version.resolver';
@@ -829,6 +829,7 @@ const schedulerProviders = useInMemoryTestInfra
     RateLimitGuard,
     RateLimitService,
     redisProvider,
+    realtimeRedisProvider,
     ...queueProviders,
     ...queueProcessorProviders,
     ...schedulerProviders,

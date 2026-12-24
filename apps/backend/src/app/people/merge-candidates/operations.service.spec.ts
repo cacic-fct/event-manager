@@ -313,6 +313,7 @@ describe('MergeCandidateOperationsService', () => {
         insertedAttendanceEventIds: ['event-1'],
         insertedLectureEventIds: ['lecture-1'],
         movedEventSubscriptionIds: ['event-subscription-1'],
+        movedCancellationEventIds: ['canceled-event'],
         movedEventInterestIds: ['moved-interest'],
         retiredEventInterestIds: ['duplicate-interest'],
         movedEventGroupSubscriptionIds: ['group-subscription-1'],
@@ -446,6 +447,10 @@ describe('MergeCandidateOperationsService', () => {
     prisma.$transaction.mockImplementation(async (callback) => callback(tx));
 
     await expect(service.undoMergeCandidatePeople('candidate-1', 'actor-1')).resolves.toBe(updatedCandidate);
+    expect(tx.eventCancellationParticipant.updateMany).toHaveBeenCalledWith({
+      where: { personId: target.id, eventId: { in: ['canceled-event'] } },
+      data: { personId: source.id },
+    });
     expect(tx.eventInterest.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['moved-interest'] }, personId: 'target-person' },
       data: { personId: 'source-person' },
@@ -707,6 +712,7 @@ function createTransaction() {
       deleteMany: jest.fn(),
     },
     eventInterest: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
+    eventCancellationParticipant: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
     eventSubscription: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn(),

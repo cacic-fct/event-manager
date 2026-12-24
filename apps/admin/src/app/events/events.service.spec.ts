@@ -21,6 +21,7 @@ import {
   createAdminPerson,
 } from '../testing/admin-entity-fixtures';
 import { EventsService } from './events.service';
+import { EventCancellationDialog } from './dialogs/event-cancellation-dialog';
 import { MajorEventsService } from '../major-events/major-events.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { PlacePresetsService } from '../places/place-presets.service';
@@ -226,6 +227,57 @@ describe('EventsService', () => {
     await saving;
     expect(service.eventForm.controls.id.value).toBe('');
     expect(service.selectedEvent()).toBeNull();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps pending edits intact and never opens the cancellation dialog for a dirty form', async () => {
+    const event = createAdminEvent();
+    await service.selectEventById(event.id);
+    service.eventForm.controls.name.setValue('Ainda não salvei');
+    await service.cancelEvent(event);
+    expect(TestBed.inject(MatDialog).open).not.toHaveBeenCalled();
+    expect(TestBed.inject(MatSnackBar).open).toHaveBeenCalledWith(
+      expect.stringContaining('Salve ou descarte'),
+      'Fechar',
+    );
+    expect(service.eventForm.controls.name.value).toBe('Ainda não salvei');
+    expect(service.unsavedChanges()).toBe(true);
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('requires both transfer grants and leaves the current selection untouched on dismissal', async () => {
+    const event = createAdminEvent();
+    await service.selectEventById(event.id);
+    const open = vi.mocked(TestBed.inject(MatDialog).open);
+    open.mockReturnValue({ afterClosed: () => of(undefined) } as never);
+    const permissions = vi.mocked(TestBed.inject(PermissionsService).hasAll);
+    permissions.mockReturnValue(false);
+    await service.cancelEvent(event);
+    expect(permissions).toHaveBeenCalledWith([Permission.Subscription.Update, Permission.Subscription.Create]);
+    expect(open).toHaveBeenCalledWith(
+      EventCancellationDialog,
+      expect.objectContaining({
+        data: expect.objectContaining({ id: event.id, canMove: false }),
+      }),
+    );
+    expect(service.selectedEvent()?.id).toBe(event.id);
+    expect(api.listEvents).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the list after cancellation without clearing a newer selection', async () => {
+    const event = createAdminEvent();
+    await service.selectEventById(event.id);
+    const closed = new Subject<{ moving: number }>();
+    vi.mocked(TestBed.inject(MatDialog).open).mockReturnValue({ afterClosed: () => closed } as never);
+    const pending = service.cancelEvent(event);
+    const next = createAdminEvent({ id: 'another-event' });
+    api.getEvent.mockReturnValue(of(next));
+    await service.selectEventById(next.id);
+    closed.next({ moving: 2 });
+    await pending;
+    expect(service.selectedEvent()?.id).toBe(next.id);
+    expect(api.listEvents).toHaveBeenCalledTimes(1);
     expect(router.navigate).not.toHaveBeenCalled();
   });
 

@@ -128,6 +128,9 @@ export function parseMovedRelations(value: Prisma.JsonValue): MovedRelationsSnap
     insertedAttendanceEventIds: readStringArray(value, 'insertedAttendanceEventIds'),
     insertedLectureEventIds: readStringArray(value, 'insertedLectureEventIds'),
     movedEventSubscriptionIds: readStringArray(value, 'movedEventSubscriptionIds'),
+    ...(value.movedCancellationEventIds === undefined
+      ? {}
+      : { movedCancellationEventIds: readStringArray(value, 'movedCancellationEventIds') }),
     ...(value.movedEventInterestIds === undefined
       ? {}
       : { movedEventInterestIds: readStringArray(value, 'movedEventInterestIds') }),

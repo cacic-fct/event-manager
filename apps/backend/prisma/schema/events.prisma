@@ -267,6 +267,7 @@ model EventCancellationParticipant {
   eventId String
   personId String
   reviewedAt DateTime?
+  reviewedRevision String?
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   person People @relation(fields: [personId], references: [id], onDelete: Cascade)
 

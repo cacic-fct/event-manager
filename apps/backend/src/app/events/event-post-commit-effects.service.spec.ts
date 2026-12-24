@@ -343,7 +343,11 @@ describe('EventPostCommitEffectsService', () => {
     const failure = new Error('Typesense unavailable');
     const event = { ...eventRecord(), deletedAt: null };
     const prisma = { event: { findMany: jest.fn().mockResolvedValue([event]) } };
-    const typesense = { upsertEvent: jest.fn().mockRejectedValue(failure), deleteEvent: jest.fn() };
+    const typesense = {
+      isEnabled: () => true,
+      upsertEvent: jest.fn().mockRejectedValue(failure),
+      deleteEvent: jest.fn(),
+    };
     const sitemap = { refresh: jest.fn().mockResolvedValue([]) };
     const notifications = { scheduleEvent: jest.fn() };
     const realtime = { scope: jest.fn((channel: string) => channel), publish: jest.fn().mockResolvedValue({}) };
@@ -382,6 +386,26 @@ describe('EventPostCommitEffectsService', () => {
     await expect(service.syncEventGroups(['group-1'], { throwOnSearchError: true })).rejects.toBe(failure);
 
     expect(typesense.upsertEventGroup).toHaveBeenCalledWith(expect.objectContaining({ id: 'group-1' }), true);
+  });
+
+  it('propagates catalog invalidation failures for schedule projection retries', async () => {
+    const failure = new Error('Redis unavailable');
+    const event = { ...eventRecord(), deletedAt: null };
+    const realtime = { scope: jest.fn((channel: string) => channel), publish: jest.fn().mockRejectedValue(failure) };
+    const typesense = { isEnabled: () => false, upsertEvent: jest.fn() };
+    const service = new EventPostCommitEffectsService(
+      { event: { findMany: jest.fn().mockResolvedValue([event]) } } as never,
+      typesense as never,
+      { refresh: jest.fn() } as never,
+      { scheduleEvent: jest.fn() } as never,
+      realtime as never,
+    );
+
+    await expect(
+      service.syncEvents(['event-1'], { throwOnSearchError: true, throwOnRealtimeError: true }),
+    ).rejects.toBe(failure);
+    expect(typesense.upsertEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 'event-1' }));
+    expect(realtime.publish).toHaveBeenCalledWith('admin-workspace', expect.any(Object), { throwOnError: true });
   });
 
   it('refreshes sitemap and both catalogs even when recovery has no row IDs', async () => {

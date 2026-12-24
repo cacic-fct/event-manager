@@ -3,18 +3,23 @@ import { formatEventLocation } from '@cacic-fct/shared-utils';
 import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { PUBLIC_EVENT_WHERE } from '../../public-events/models';
+import { PUBLIC_EVENT_WHERE, PUBLIC_MAJOR_EVENT_WHERE } from '../../public-events/models';
 import { currentUserAssociatedEventWhere } from '../events/map-event-ids';
 import type { ScheduleChange, ScheduleSession, ScheduleSwitchReview } from './models';
 
 export const activeParents: Prisma.EventWhereInput = {
-  OR: [
-    { eventGroupId: null },
+  AND: [
+    { OR: [{ majorEventId: null }, { majorEvent: PUBLIC_MAJOR_EVENT_WHERE }] },
     {
-      eventGroup: {
-        deletedAt: null,
-        OR: [{ majorEventId: null }, { majorEvent: { deletedAt: null, publicationState: 'PUBLISHED' } }],
-      },
+      OR: [
+        { eventGroupId: null },
+        {
+          eventGroup: {
+            deletedAt: null,
+            OR: [{ majorEventId: null }, { majorEvent: PUBLIC_MAJOR_EVENT_WHERE }],
+          },
+        },
+      ],
     },
   ],
 };
@@ -126,7 +131,7 @@ export async function scheduleChanges(
     select: {
       ...sessionSelect,
       canceledAt: true,
-      cancellationParticipants: { where: { personId }, select: { reviewedAt: true } },
+      cancellationParticipants: { where: { personId }, select: { reviewedRevision: true } },
       replacementEventId: true,
       autoSubscribe: true,
       unpublishedAt: true,
@@ -235,16 +240,25 @@ export async function scheduleChanges(
       const visible =
         event.publicationState === 'PUBLISHED' &&
         event.isPubliclyListed &&
-        (!parent || parent.publicationState === 'PUBLISHED');
+        !event.eventGroup?.deletedAt &&
+        [event.majorEvent, event.eventGroup?.majorEvent].every(
+          (parent) => !parent || (!parent.deletedAt && parent.publicationState === 'PUBLISHED'),
+        );
       const replacement = event.replacementEventId ? relatedById.get(event.replacementEventId) : null;
-      changes.push({
-        kind: 'CANCELED',
-        revision: event.canceledAt.toISOString(),
-        reviewed: Boolean(participant.reviewedAt),
+      const notice = {
         event: visible ? session(event) : { id: event.id, name: 'Atividade indisponível' },
         replacementId: replacement && !replacement.deletedAt ? replacement.id : null,
         majorEventId: parent?.id,
         ranked: Boolean(parent?.rankedSubscriptionEnabled),
+      };
+      const revision = createHash('sha256')
+        .update(JSON.stringify([event.canceledAt, notice]))
+        .digest('hex');
+      changes.push({
+        ...notice,
+        kind: 'CANCELED',
+        revision,
+        reviewed: participant.reviewedRevision === revision,
         confirmed: false,
         restriction: 'Procure a organização para rever esta inscrição.',
         cancellationSnapshot: true,

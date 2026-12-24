@@ -203,9 +203,19 @@ describe('tier-first standard registration', () => {
   it('hydrates an existing tier once without overwriting a later user choice', async () => {
     const { component, fixture } = await setup('Eventos');
     expect(component.selectedPriceTierName()).toBe('Eventos');
+    expect(component.effectiveSelectedEventIds()).toEqual(new Set(['event', 'automatic']));
     component.selectPriceTier('Completa');
     fixture.detectChanges();
     await fixture.whenStable();
     expect(component.selectedPriceTierName()).toBe('Completa');
+    expect(component.effectiveSelectedEventIds()).toEqual(new Set(['event', 'automatic']));
+  });
+
+  it('restores a saved paid selection only within the current tier allowlist', async () => {
+    const { component } = await setup('Lista autorizada', false, 'CONFIRMED');
+    expect(component.effectiveSelectedEventIds()).toEqual(new Set(['event']));
+    component.selectPriceTier('Eventos');
+    expect(component.selectedPriceTierName()).toBe('Lista autorizada');
+    expect(component.effectiveSelectedEventIds()).toEqual(new Set(['event']));
   });
 });

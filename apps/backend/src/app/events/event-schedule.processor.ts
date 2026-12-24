@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NovuNotificationsService } from '../notifications/novu-notifications.service';
 import { audienceContext, eventAudienceWhere } from '../audiences/audience-context';
 import { EventAudienceService } from '../audiences/event-audience.service';
-import { scheduleChanges } from '../current-user/recovery/changes';
+import { activeParents, scheduleChanges } from '../current-user/recovery/changes';
 import { PUBLIC_EVENT_WHERE } from '../public-events/models';
 import { EventFormResultEventsService } from '../event-forms/event-form-result-events.service';
 import { EventPostCommitEffectsService } from './event-post-commit-effects.service';
@@ -32,7 +32,7 @@ export class EventScheduleProcessor extends WorkerHost {
 
     if (pending.projectionEventIds.length || pending.formIds.length) {
       await Promise.all([
-        this.effects.syncEvents(pending.projectionEventIds, { throwOnSearchError: true }),
+        this.effects.syncEvents(pending.projectionEventIds, { throwOnSearchError: true, throwOnRealtimeError: true }),
         this.forms.emitResultsDeltas(pending.formIds, { throwOnError: true }),
       ]);
       await this.prisma.eventScheduleDeliveryOutbox.updateMany({
@@ -97,7 +97,7 @@ export class EventScheduleProcessor extends WorkerHost {
               AND: [
                 eventAudienceWhere(principal),
                 canceled
-                  ? { canceledAt: at, publicationState: 'PUBLISHED', isPubliclyListed: true }
+                  ? { canceledAt: at, publicationState: 'PUBLISHED', isPubliclyListed: true, ...activeParents }
                   : PUBLIC_EVENT_WHERE,
               ],
             },

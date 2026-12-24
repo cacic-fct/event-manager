@@ -201,26 +201,12 @@ export async function cancellationPlan(
       'Escolha outro evento publicado e futuro do mesmo grupo e grande evento. Em grandes eventos, mantenha o tipo de atividade.',
     );
   }
-  const major =
-    majorId && (destination || source.autoSubscribe)
-      ? await tx.majorEvent.findFirstOrThrow({
-          where: { id: majorId, deletedAt: null, ...(destination ? { publicationState: 'PUBLISHED' } : {}) },
-          select: MAJOR_EVENT_BASE_SELECT,
-        })
-      : null;
   const majorEvents: Prisma.EventWhereInput = {
     OR: [{ majorEventId: majorId }, { eventGroup: { majorEventId: majorId, deletedAt: null } }],
   };
-  const policyEvents = major
-    ? await tx.event.findMany({
-        where: { deletedAt: null, AND: [majorEvents] },
-        select: { id: true, eventGroupId: true },
-      })
-    : [];
-  const automaticParticipantIds = new Set<string>();
-  if (source.autoSubscribe && majorId && major) {
-    // Cancellation concerns existing participants even after registration closes.
-    const availableEvents = source.eventGroupId
+  // Cancellation concerns existing participants even after registration closes.
+  const availableEvents =
+    majorId && source.eventGroupId
       ? await tx.event.findMany({
           where: {
             eventGroupId: source.eventGroupId,
@@ -229,6 +215,22 @@ export async function cancellationPlan(
           select: { id: true, eventGroupId: true, autoSubscribe: true },
         })
       : [source];
+  const hasAutomaticEvents = availableEvents.some((event) => event.autoSubscribe);
+  const major =
+    majorId && (destination || source.autoSubscribe || hasAutomaticEvents)
+      ? await tx.majorEvent.findFirstOrThrow({
+          where: { id: majorId, deletedAt: null, ...(destination ? { publicationState: 'PUBLISHED' } : {}) },
+          select: MAJOR_EVENT_BASE_SELECT,
+        })
+      : null;
+  const policyEvents = major
+    ? await tx.event.findMany({
+        where: { deletedAt: null, AND: [majorEvents] },
+        select: { id: true, eventGroupId: true },
+      })
+    : [];
+  const automaticParticipantIds = new Set<string>();
+  if (majorId && major && hasAutomaticEvents) {
     const participants = await tx.majorEventSubscription.findMany({
       where: {
         majorEventId: majorId,

@@ -520,7 +520,7 @@ export class EventDraftsService {
     });
 
     if (rescheduled) this.postCommitEffects.requestScheduleNoticeFlush();
-    await this.runAppliedDraftSideEffects(event, payload, draft.id, audienceChange?.invitationsChanged);
+    await this.runAppliedDraftSideEffects(event, payload, draft.id, rescheduled, audienceChange?.invitationsChanged);
     if (audienceChange) {
       await this.audienceInvitations.notifyInvited(
         { type: 'EVENT', id: event.id, name: event.name },
@@ -839,14 +839,16 @@ export class EventDraftsService {
     event: EventDraftAppliedEvent,
     input: EventUpdateInput,
     draftId: string,
+    rescheduled: boolean,
     invitationsChanged = false,
   ): Promise<void> {
-    const tasks: Array<{ name: string; run: () => Promise<unknown> }> = [
-      {
+    const tasks: Array<{ name: string; run: () => Promise<unknown> }> = [];
+    if (!rescheduled) {
+      tasks.push({
         name: 'event post-commit sync',
         run: () => this.postCommitEffects.upsertEvent(event),
-      },
-    ];
+      });
+    }
 
     if (this.didChangeOnlineAttendanceWindow(input) || invitationsChanged) {
       tasks.push({

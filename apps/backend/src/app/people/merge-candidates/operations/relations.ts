@@ -14,6 +14,7 @@ import {
 } from './types';
 import { toAttendanceCreateData, toAttendanceSnapshot } from './attendance';
 import { moveSportsPersonRelations } from './sports-representatives';
+import { moveEventCancellations } from './cancellations';
 import { moveEventInterests } from './interests';
 import { moveManualRecipients } from './certificate-manual-recipients';
 import { moveAudienceInvitations } from './audience-invitations';
@@ -25,6 +26,7 @@ export async function moveRelations(
   sourcePersonId: string,
   revokedRepresentativeById: string | null = null,
 ): Promise<MovedRelationsSnapshot> {
+  const movedCancellationEventIds = await moveEventCancellations(tx, sourcePersonId, targetPersonId);
   const manualRecipients = await moveManualRecipients(tx, sourcePersonId, targetPersonId);
   const ticketRelations = await moveTicketPersonRelations(
     tx,
@@ -458,6 +460,7 @@ export async function moveRelations(
     insertedAttendanceEventIds: insertedAttendanceRows.map((attendance) => attendance.eventId),
     insertedLectureEventIds: insertedLectureRows.map((lecture) => lecture.eventId),
     movedEventSubscriptionIds,
+    ...(movedCancellationEventIds.length ? { movedCancellationEventIds } : {}),
     ...(movedEventInterestIds.length ? { movedEventInterestIds } : {}),
     ...(retiredEventInterestIds.length ? { retiredEventInterestIds } : {}),
     movedEventGroupSubscriptionIds,

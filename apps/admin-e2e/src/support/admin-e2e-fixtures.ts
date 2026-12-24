@@ -925,6 +925,18 @@ function graphqlData(
     return { event };
   }
 
+  if (query.includes('query EventPreparation(')) {
+    return { eventPreparation: { lecturerInformation: null, collectorInformation: null, updatedAt: null } };
+  }
+
+  if (query.includes('query EventMaterials(')) {
+    return { editableEventMaterials: { links: [], updatedAt: null, editingFrozen: false, editingBlocked: false } };
+  }
+
+  if (query.includes('query EventSubscriberInformation(')) {
+    return { eventSubscriberInformation: { content: null } };
+  }
+
   if (query.includes('query ListEventDrafts')) {
     const createdAt = relativeIsoDate(-1, 12);
     const updatedAt = relativeIsoDate(0, 12, 30);

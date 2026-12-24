@@ -2,6 +2,22 @@ import { moveRelations } from './relations';
 const { jest } = import.meta;
 
 describe('merge candidate relation movement', () => {
+  it('moves cancellation notices and keeps both original acknowledgements on a collision', async () => {
+    const tx = createTransaction();
+    tx.eventCancellationParticipant.findMany
+      .mockResolvedValueOnce([{ eventId: 'source-only' }, { eventId: 'shared' }])
+      .mockResolvedValueOnce([{ eventId: 'shared' }]);
+
+    const moved = await moveRelations(tx as never, 'target-person', 'source-person');
+
+    expect(moved.movedCancellationEventIds).toEqual(['source-only']);
+    expect(tx.eventCancellationParticipant.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.eventCancellationParticipant.updateMany).toHaveBeenCalledWith({
+      where: { personId: 'source-person', eventId: { in: ['source-only'] } },
+      data: { personId: 'target-person' },
+    });
+  });
+
   it('moves non-duplicate relation rows and records a rollback snapshot', async () => {
     const tx = createTransaction();
     const firstDate = new Date('2026-05-21T10:00:00.000Z');
@@ -303,6 +319,7 @@ function createTransaction() {
       deleteMany: jest.fn(),
     },
     eventInterest: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
+    eventCancellationParticipant: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
     eventSubscription: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn(),

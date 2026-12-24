@@ -393,6 +393,13 @@ export class MergeCandidateOperationsService {
           });
         }
 
+        if (movedRelations.movedCancellationEventIds?.length) {
+          await tx.eventCancellationParticipant.updateMany({
+            where: { personId: targetPerson.id, eventId: { in: movedRelations.movedCancellationEventIds } },
+            data: { personId: sourcePerson.id },
+          });
+        }
+
         if (movedRelations.movedMajorEventSubscriptionIds.length > 0) {
           await tx.majorEventSubscription.updateMany({
             where: {

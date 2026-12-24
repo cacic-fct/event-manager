@@ -95,6 +95,34 @@ describe('schedule notification delivery', () => {
     expect(outbox.deleteMany).toHaveBeenCalledTimes(1);
   });
 
+  it('requires published major events for both direct and group links on cancellation notices', async () => {
+    const parent = { deletedAt: null, publicationState: 'PUBLISHED' };
+    await schedule.process({ data: { ...data, change: 'CANCELED' } } as never);
+    expect(prisma.event.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: data.eventId,
+        AND: [
+          expect.anything(),
+          {
+            canceledAt: new Date(data.revision),
+            publicationState: 'PUBLISHED',
+            isPubliclyListed: true,
+            AND: [
+              { OR: [{ majorEventId: null }, { majorEvent: parent }] },
+              {
+                OR: [
+                  { eventGroupId: null },
+                  { eventGroup: { deletedAt: null, OR: [{ majorEventId: null }, { majorEvent: parent }] } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      select: { name: true },
+    });
+  });
+
   it('signals a failed schedule delivery to the queue for retry', async () => {
     notifications.notifyScheduleChange.mockResolvedValue(false);
     await expect(schedule.process({ data: { ...data, change: 'RESCHEDULED' } } as never)).rejects.toThrow('entrega');
@@ -113,7 +141,10 @@ describe('schedule notification delivery', () => {
     expect(outbox.updateMany).not.toHaveBeenCalled();
     expect(outbox.deleteMany).not.toHaveBeenCalled();
     await schedule.process(job);
-    expect(effects.syncEvents).toHaveBeenLastCalledWith(['event', 'replacement'], { throwOnSearchError: true });
+    expect(effects.syncEvents).toHaveBeenLastCalledWith(['event', 'replacement'], {
+      throwOnSearchError: true,
+      throwOnRealtimeError: true,
+    });
     expect(forms.emitResultsDeltas).toHaveBeenLastCalledWith(['form'], { throwOnError: true });
     expect(outbox.updateMany).toHaveBeenCalledTimes(1);
     expect(outbox.deleteMany).toHaveBeenCalledTimes(1);

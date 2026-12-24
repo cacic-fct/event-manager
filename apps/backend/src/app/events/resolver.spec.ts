@@ -1152,3 +1152,44 @@ it('edits a canceled activity without republishing or reindexing it as active', 
   expect(effects.upsertEvent).not.toHaveBeenCalled();
   await expect(resolver.updateEvent(event.id, { publishAfterUpdate: true }, {})).rejects.toThrow('cancelado');
 });
+
+it('persists projection work in the same transaction as a published schedule edit', async () => {
+  const event = {
+    id: 'event',
+    name: 'Oficina',
+    publicationState: 'PUBLISHED',
+    startDate: new Date('2099-05-01T12:00Z'),
+    endDate: new Date('2099-05-01T14:00Z'),
+  };
+  const updated = { ...event, startDate: new Date('2099-05-01T13:00Z'), updatedAt: new Date() };
+  const outbox = { create: jest.fn() };
+  const tx = {
+    $executeRaw: jest.fn(),
+    event: {
+      findFirst: jest.fn().mockResolvedValue(event),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue(updated),
+    },
+    eventScheduleDeliveryOutbox: outbox,
+  };
+  const effects = { requestScheduleNoticeFlush: jest.fn(), upsertEvent: jest.fn() };
+  const resolver = new EventsResolver(
+    { event: tx.event, $transaction: jest.fn((fn) => fn(tx)) } as never,
+    {} as never,
+    {} as never,
+    { assertEventUpdateMutable: jest.fn() } as never,
+    {} as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    effects as never,
+  );
+
+  await expect(resolver.updateEvent(event.id, { startDate: updated.startDate }, {})).resolves.toBe(updated);
+  expect(outbox.create).toHaveBeenCalledWith({
+    data: { eventId: event.id, revision: updated.updatedAt, canceled: false, projectionEventIds: [event.id] },
+  });
+  expect(effects.requestScheduleNoticeFlush).toHaveBeenCalledTimes(1);
+  expect(effects.upsertEvent).not.toHaveBeenCalled();
+});

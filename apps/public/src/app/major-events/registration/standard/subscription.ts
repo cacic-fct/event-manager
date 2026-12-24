@@ -350,6 +350,18 @@ export class MajorEventSubscription {
         return;
       }
 
+      const majorEventId = data.majorEvent.id;
+      const isInitialLoad = this.initializedMajorEventId() !== majorEventId;
+      if (isInitialLoad) {
+        // Paid activities are not selectable until the participant's tier is resolved.
+        const tiers = untracked(() => this.priceTiers());
+        const initialTier =
+          tiers.find((tier) => tier.name === currentUserSubscription?.paymentTier) ??
+          (tiers.length === 1 ? tiers[0] : null);
+        this.selectedPriceTierName.set(initialTier?.name ?? null);
+        this.flowPhase.set(data.majorEvent.isPaymentRequired && tiers.length > 0 ? 'tier' : 'selection');
+      }
+
       const validEventIds = this.selectableEventIds();
       const requiredEventIds = this.autoSelectedEventIds();
       const nextSelected = new Set([...this.selectedEventIds()].filter((eventId) => validEventIds.has(eventId)));
@@ -357,20 +369,13 @@ export class MajorEventSubscription {
         nextSelected.add(eventId);
       }
 
-      const majorEventId = data.majorEvent.id;
-      if (this.initializedMajorEventId() !== majorEventId) {
+      if (isInitialLoad) {
         for (const event of currentUserSubscription?.selectedEvents ?? []) {
           if (validEventIds.has(event.id)) {
             nextSelected.add(event.id);
           }
         }
-        const tiers = untracked(() => this.priceTiers());
-        const initialTier =
-          tiers.find((tier) => tier.name === currentUserSubscription?.paymentTier) ??
-          (tiers.length === 1 ? tiers[0] : null);
-        this.selectedPriceTierName.set(initialTier?.name ?? null);
-        prepareRecoverySelection(nextSelected, this.sortedEvents(), this.autoSelectedEventIds(), this.recovery());
-        this.flowPhase.set(data.majorEvent.isPaymentRequired && tiers.length > 0 ? 'tier' : 'selection');
+        prepareRecoverySelection(nextSelected, this.sortedEvents(), requiredEventIds, this.recovery());
         this.initializedMajorEventId.set(majorEventId);
       }
 

@@ -750,7 +750,7 @@ export class EventsResolver {
           audienceChange.personIds,
         );
       }
-      await this.postCommitEffects.upsertEvent(event);
+      if (!rescheduled) await this.postCommitEffects.upsertEvent(event);
       await this.sportsMutationEvents.publishForBackingEvent(event.id);
       if (this.didChangeOnlineAttendanceWindow(input) || audienceChange?.invitationsChanged) {
         await this.attendanceRealtime.notifyAllConnectedPeople();

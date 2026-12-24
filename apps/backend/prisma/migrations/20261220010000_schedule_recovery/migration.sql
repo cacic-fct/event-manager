@@ -50,6 +50,7 @@ CREATE TABLE "EventCancellationParticipant" (
     "eventId" TEXT NOT NULL,
     "personId" TEXT NOT NULL,
     "reviewedAt" TIMESTAMP(3),
+    "reviewedRevision" TEXT,
     CONSTRAINT "EventCancellationParticipant_pkey" PRIMARY KEY ("eventId", "personId"),
     CONSTRAINT "EventCancellationParticipant_eventId_fkey" FOREIGN KEY ("eventId")
         REFERENCES "events"("id") ON DELETE CASCADE ON UPDATE CASCADE,

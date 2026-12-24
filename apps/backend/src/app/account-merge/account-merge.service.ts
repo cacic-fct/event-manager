@@ -32,6 +32,7 @@ import {
   unionPermissionRelationValidity,
 } from '../people/permission-relation-validity';
 import { toAttendanceCreateData, toAttendanceSnapshot } from '../people/merge-candidates/operations/attendance';
+import { moveEventCancellations } from '../people/merge-candidates/operations/cancellations';
 import { moveEventInterests } from '../people/merge-candidates/operations/interests';
 import { moveSportsPersonRelations } from '../people/merge-candidates/operations/sports-representatives';
 import {
@@ -87,6 +88,7 @@ type MovedRelationsSnapshot = {
   insertedAttendanceEventIds: string[];
   insertedLectureEventIds: string[];
   movedEventSubscriptionIds: string[];
+  movedCancellationEventIds?: string[];
   movedEventInterestIds: string[];
   retiredEventInterestIds: string[];
   movedEventGroupSubscriptionIds: string[];
@@ -574,6 +576,7 @@ export class AccountMergeService {
       targetPersonId,
       sourcePersonId,
     );
+    const movedCancellationEventIds = await moveEventCancellations(tx, sourcePersonId, targetPersonId);
     const interests = await moveEventInterests(tx, sourcePersonId, targetPersonId);
     const movedAudienceInvitationSnapshots = await moveAudienceInvitations(tx, sourcePersonId, targetPersonId);
     const movedEventFormResponses = await this.moveEventFormResponses(tx, targetPersonId, sourcePersonId);
@@ -589,6 +592,7 @@ export class AccountMergeService {
       insertedAttendanceEventIds: insertedAttendanceRows.map((attendance) => attendance.eventId),
       insertedLectureEventIds: insertedLectureRows.map((lecture) => lecture.eventId),
       movedEventSubscriptionIds,
+      ...(movedCancellationEventIds.length ? { movedCancellationEventIds } : {}),
       movedEventInterestIds: interests.movedIds,
       retiredEventInterestIds: interests.retiredIds,
       movedEventGroupSubscriptionIds,

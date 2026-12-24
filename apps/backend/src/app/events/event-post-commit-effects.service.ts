@@ -49,6 +49,7 @@ export interface EventGroupPostCommitRecord {
 
 export interface PostCommitSyncOptions {
   throwOnSearchError?: boolean;
+  throwOnRealtimeError?: boolean;
 }
 
 const EVENT_EFFECTS_SELECT = {
@@ -232,6 +233,7 @@ export class EventPostCommitEffectsService implements OnModuleInit, OnModuleDest
       return;
     }
 
+    const throwOnSearchError = options.throwOnSearchError && this.typesenseSearch.isEnabled();
     try {
       await this.runAsSystem(async () => {
         const events = await this.prisma.event.findMany({
@@ -245,18 +247,19 @@ export class EventPostCommitEffectsService implements OnModuleInit, OnModuleDest
           uniqueIds.map(async (eventId) => {
             const event = eventsById.get(eventId);
             if (!event || event.deletedAt) {
-              if (options.throwOnSearchError) await this.typesenseSearch.deleteEvent(eventId, true);
+              if (throwOnSearchError) await this.typesenseSearch.deleteEvent(eventId, true);
               else await this.typesenseSearch.deleteEvent(eventId);
               return;
             }
-            await this.upsertEventSearchDocument(event, options.throwOnSearchError);
+            await this.upsertEventSearchDocument(event, throwOnSearchError);
             await this.onlineAttendanceNotifications.scheduleEvent(event);
           }),
         );
       });
     } finally {
-      await this.publishInvalidationsBestEffort('event');
+      if (!options.throwOnRealtimeError) await this.publishInvalidationsBestEffort('event');
     }
+    if (options.throwOnRealtimeError) await this.publishInvalidations('event', true);
   }
 
   async upsertEventGroup(eventGroup: EventGroupPostCommitRecord): Promise<void> {
@@ -324,15 +327,20 @@ export class EventPostCommitEffectsService implements OnModuleInit, OnModuleDest
     }
   }
 
-  private async publishInvalidations(domain: 'event' | 'event-group'): Promise<void> {
+  private async publishInvalidations(domain: 'event' | 'event-group', throwOnError = false): Promise<void> {
     const payload = {
       type: 'CATALOG_INVALIDATED',
       domain,
       occurredAt: new Date().toISOString(),
     };
+    const options: [] | [{ throwOnError: boolean }] = throwOnError ? [{ throwOnError }] : [];
     await Promise.all([
-      this.realtime.publish(this.realtime.scope('admin-workspace'), payload),
-      this.realtime.publish(this.realtime.scope(PUBLIC_CATALOG_REALTIME_CHANNEL), createPublicCatalogInvalidation()),
+      this.realtime.publish(this.realtime.scope('admin-workspace'), payload, ...options),
+      this.realtime.publish(
+        this.realtime.scope(PUBLIC_CATALOG_REALTIME_CHANNEL),
+        createPublicCatalogInvalidation(),
+        ...options,
+      ),
     ]);
   }
 

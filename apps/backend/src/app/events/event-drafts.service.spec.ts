@@ -331,7 +331,12 @@ describe('EventDraftsService', () => {
     expect(updateCall.data.publishedAt).toBeInstanceOf(Date);
     expect(updateCall.data.publishedAt.getTime()).toBeGreaterThan(previousEvent.publishedAt.getTime());
     expect(tx.eventScheduleDeliveryOutbox.create).toHaveBeenCalledWith({
-      data: { eventId: 'event-1', revision: updatedEvent.updatedAt, canceled: false },
+      data: {
+        eventId: 'event-1',
+        revision: updatedEvent.updatedAt,
+        canceled: false,
+        projectionEventIds: ['event-1'],
+      },
     });
     expect(tx.eventDraft.delete).toHaveBeenCalledWith({ where: { id: 'draft-1' } });
     expect(auditLog.record).toHaveBeenCalledWith(
@@ -344,13 +349,7 @@ describe('EventDraftsService', () => {
       }),
       tx,
     );
-    expect(typesenseSearch.upsertEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'event-1',
-        name: 'Evento revisado',
-        publicationState: PublicationState.PUBLISHED,
-      }),
-    );
+    expect(typesenseSearch.upsertEvent).not.toHaveBeenCalled();
     expect(attendanceRealtime.notifyAllConnectedPeople).not.toHaveBeenCalled();
   });
 
@@ -520,6 +519,8 @@ describe('EventDraftsService', () => {
       publishedAt: new Date('2026-06-01T12:00:00.000Z'),
       majorEventId: null,
       eventGroupId: null,
+      startDate: new Date('2026-07-01T12:00:00.000Z'),
+      endDate: new Date('2026-07-01T13:00:00.000Z'),
     };
     const updatedEvent = {
       ...previousEvent,
@@ -531,8 +532,6 @@ describe('EventDraftsService', () => {
       locationDescription: null,
       shouldIssueCertificate: false,
       isPubliclyListed: true,
-      startDate: new Date('2026-07-01T12:00:00.000Z'),
-      endDate: new Date('2026-07-01T13:00:00.000Z'),
     };
     const { service, prisma, tx, typesenseSearch } = buildService();
     prisma.eventDraft.findUnique.mockResolvedValue(draftRecord);

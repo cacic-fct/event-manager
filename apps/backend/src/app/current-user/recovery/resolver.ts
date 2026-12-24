@@ -50,7 +50,7 @@ export class ScheduleRecoveryResolver {
       if (change.cancellationSnapshot) {
         await tx.eventCancellationParticipant.update({
           where: { eventId_personId: { eventId, personId } },
-          data: { reviewedAt: now },
+          data: { reviewedAt: now, reviewedRevision: revision },
         });
         await this.audit.record(
           {

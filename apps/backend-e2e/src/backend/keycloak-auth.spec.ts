@@ -3,6 +3,8 @@ import { Permission } from '@cacic-fct/shared-permissions';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { EventManagerPermissionScope, PrismaClient } from '@prisma/client';
 
+import { readSessionCookie } from '../support/keycloak';
+
 const describeKeycloak = process.env.KEYCLOAK_BACKED_E2E === 'true' ? describe : describe.skip;
 const keycloakRealmUrl = process.env.KEYCLOAK_REALM_URL ?? 'http://localhost:18080/realms/cacic-sso';
 const backendHost = process.env.HOST ?? 'localhost';
@@ -349,16 +351,6 @@ async function requestClientCredentialsToken(clientId: string, clientSecret: str
   }
 
   return accessToken;
-}
-
-function readSessionCookie(setCookie: string[] | string | undefined): string {
-  const cookies = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
-  const sessionCookie = cookies.find((cookie) => cookie.startsWith('cacic_eventos_session='));
-  if (!sessionCookie) {
-    throw new Error('Expected password login to set the Event Manager session cookie.');
-  }
-
-  return sessionCookie.split(';')[0];
 }
 
 function decodeJwtPayload(token: string): Record<string, unknown> {

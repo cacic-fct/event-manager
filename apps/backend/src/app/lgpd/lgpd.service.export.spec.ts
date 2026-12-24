@@ -117,6 +117,11 @@ describe('LgpdService data export', () => {
         eventCancellations: [{ eventId: 'cancelled-event', personId: 'source-person', reviewedAt: null }],
       }),
     );
+    expect(prisma.eventCancellationParticipant.findMany).toHaveBeenCalledWith({
+      where: { personId: { in: ['source-person', 'target-person'] } },
+      select: { eventId: true, personId: true, reviewedAt: true },
+      orderBy: [{ eventId: 'asc' }, { personId: 'asc' }],
+    });
     expect(result.mergeHistory).toEqual(
       expect.objectContaining({
         accountUserMerges: [{ oldUserId: 'old-user', newUserId: 'new-user' }],

@@ -76,6 +76,40 @@ describe('schedule switch', () => {
     http.verify();
   });
 
+  it('expires a failed lookup pause after one minute and clears both kinds of deferral on account change', () => {
+    let owner = 'first';
+    TestBed.configureTestingModule({
+      providers: [{ provide: AuthService, useValue: { user: () => ({ sub: owner }) } }],
+    });
+    const api = TestBed.inject(ScheduleSwitchService);
+    const change = {
+      kind: 'MOVED' as const,
+      revision: 'revision',
+      reviewed: false,
+      event: { id: 'activity', name: 'Oficina' },
+      confirmed: true,
+      ranked: false,
+      conflicts: [],
+    };
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    try {
+      api.defer();
+      clock.mockReturnValue(60_999);
+      expect(api.interruptionsPaused()).toBe(true);
+      clock.mockReturnValue(61_000);
+      expect(api.interruptionsPaused()).toBe(false);
+      expect(api.needsSwitch(change)).toBe(true);
+      api.defer(change);
+      api.defer();
+      expect(api.needsSwitch(change)).toBe(false);
+      owner = 'second';
+      expect(api.interruptionsPaused()).toBe(false);
+      expect(api.needsSwitch(change)).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it.each([true, false])('only forwards the server allocation after explicit confirmation (%s)', (accepted) => {
     const open = vi.fn(() => ({ afterClosed: () => of(accepted) }));
     TestBed.configureTestingModule({

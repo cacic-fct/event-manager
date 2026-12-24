@@ -231,49 +231,55 @@ describe('canceling an activity', () => {
     expect(tx.eventSubscription.updateMany).not.toHaveBeenCalled();
   });
 
-  it('counts eligible automatic participants in an inherited group after registration closes', async () => {
-    const { tx, source } = fixture();
-    Object.assign(source, {
-      autoSubscribe: true,
-      eventGroupId: 'group',
-      eventGroup: { majorEventId: 'major' },
-      subscriptionEndDate: new Date('2000-01-01'),
-    });
-    const sibling = { id: 'sibling', eventGroupId: 'group', autoSubscribe: false };
-    tx.event.findMany.mockResolvedValueOnce([source, sibling]).mockResolvedValueOnce([source, sibling]);
-    tx.majorEvent.findFirstOrThrow.mockResolvedValue({
-      isPaymentRequired: true,
-      majorEventPrices: [
-        {
-          tiers: [
-            { name: 'allowed', restrictEventSelection: true, allowedEventIds: ['source', 'sibling'] },
-            { name: 'partial', restrictEventSelection: true, allowedEventIds: ['source'] },
+  it.each([true, false])(
+    'counts eligible automatic participants in an inherited group (source automatic: %s)',
+    async (autoSubscribe) => {
+      const { tx, source } = fixture();
+      Object.assign(source, {
+        autoSubscribe,
+        eventGroupId: 'group',
+        eventGroup: { majorEventId: 'major' },
+        subscriptionEndDate: new Date('2000-01-01'),
+      });
+      const sibling = { id: 'sibling', eventGroupId: 'group', autoSubscribe: !autoSubscribe };
+      tx.event.findMany.mockResolvedValueOnce([source, sibling]).mockResolvedValueOnce([source, sibling]);
+      tx.majorEvent.findFirstOrThrow.mockResolvedValue({
+        isPaymentRequired: true,
+        majorEventPrices: [
+          {
+            tiers: [
+              { name: 'allowed', restrictEventSelection: true, allowedEventIds: ['source', 'sibling'] },
+              { name: 'partial', restrictEventSelection: true, allowedEventIds: ['source'] },
+              { name: 'open' },
+            ],
+          },
+        ],
+      });
+      tx.majorEventSubscription.findMany.mockResolvedValue([
+        { personId: 'automatic', paymentTier: 'allowed' },
+        { personId: 'excluded', paymentTier: 'partial' },
+        { personId: 'unrestricted', paymentTier: 'open' },
+      ]);
+
+      const plan = await cancellationPlan(tx as never, source.id);
+
+      expect(plan.preview.total).toBe(autoSubscribe ? 6 : 5);
+      expect(plan.participantIds).toContain('automatic');
+      expect(plan.participantIds).not.toContain('excluded');
+      expect(plan.participantIds.includes('unrestricted')).toBe(autoSubscribe);
+      expect(tx.event.findMany).toHaveBeenCalledWith({
+        where: {
+          eventGroupId: 'group',
+          AND: [
+            activeParents,
+            PUBLIC_REGULAR_EVENT_WHERE,
+            { OR: [{ majorEventId: 'major' }, { eventGroup: { majorEventId: 'major', deletedAt: null } }] },
           ],
         },
-      ],
-    });
-    tx.majorEventSubscription.findMany.mockResolvedValue([
-      { personId: 'automatic', paymentTier: 'allowed' },
-      { personId: 'excluded', paymentTier: 'partial' },
-    ]);
-
-    const plan = await cancellationPlan(tx as never, source.id);
-
-    expect(plan.preview.total).toBe(5);
-    expect(plan.participantIds).toContain('automatic');
-    expect(plan.participantIds).not.toContain('excluded');
-    expect(tx.event.findMany).toHaveBeenNthCalledWith(2, {
-      where: {
-        eventGroupId: 'group',
-        AND: [
-          activeParents,
-          PUBLIC_REGULAR_EVENT_WHERE,
-          { OR: [{ majorEventId: 'major' }, { eventGroup: { majorEventId: 'major', deletedAt: null } }] },
-        ],
-      },
-      select: { id: true, eventGroupId: true, autoSubscribe: true },
-    });
-  });
+        select: { id: true, eventGroupId: true, autoSubscribe: true },
+      });
+    },
+  );
 });
 
 it('overrides only capacity and binds the override to the reviewed plan', async () => {

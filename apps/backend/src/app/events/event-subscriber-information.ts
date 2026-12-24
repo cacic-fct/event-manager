@@ -17,7 +17,13 @@ export function recordScheduleNotification(
   projections?: { projectionEventIds: string[]; formIds: string[] },
 ) {
   return tx.eventScheduleDeliveryOutbox.create({
-    data: { eventId, revision, canceled, ...(projections && { ...projections, recipientSnapshot: true }) },
+    data: {
+      eventId,
+      revision,
+      canceled,
+      projectionEventIds: [eventId],
+      ...(projections && { ...projections, recipientSnapshot: true }),
+    },
   });
 }
 

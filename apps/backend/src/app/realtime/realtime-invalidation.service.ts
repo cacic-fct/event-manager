@@ -1,6 +1,7 @@
-import { Injectable, Logger, type MessageEvent, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, type MessageEvent, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
 import { EMPTY, interval, map, merge, Observable, Subject, share, takeUntil } from 'rxjs';
+import { REALTIME_REDIS } from '../redis/redis.provider';
 import { SseReplayService } from './sse-replay.service';
 
 const REALTIME_INVALIDATION_REDIS_CHANNEL = 'realtime:invalidation:v1';
@@ -39,6 +40,7 @@ export class RealtimeInvalidationService implements OnModuleInit, OnModuleDestro
   constructor(
     private readonly redis: Redis,
     private readonly replay: SseReplayService,
+    @Inject(REALTIME_REDIS) private readonly publisher: Redis = redis,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -163,7 +165,7 @@ export class RealtimeInvalidationService implements OnModuleInit, OnModuleDestro
       return outgoing;
     }
 
-    const publisher = this.redis as RedisWithRealtimeSupport;
+    const publisher = this.publisher as RedisWithRealtimeSupport;
     if (typeof publisher.publish !== 'function') {
       this.deliverLocally(scope, event);
       return event;

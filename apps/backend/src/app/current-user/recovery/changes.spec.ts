@@ -47,7 +47,7 @@ describe('registration recovery', () => {
       canceledAt: date(4),
       deletedAt: date(4),
       subscriptions: [],
-      cancellationParticipants: [{ reviewedAt: null as Date | null }],
+      cancellationParticipants: [{ reviewedRevision: null as string | null }],
     };
     const tx = { event: { findMany: jest.fn().mockResolvedValue([cancellation]) } };
     await expect(scheduleChanges(tx as never, 'me', date(5))).resolves.toMatchObject([
@@ -62,8 +62,17 @@ describe('registration recovery', () => {
         }),
       }),
     );
-    cancellation.cancellationParticipants[0].reviewedAt = date(5);
-    await expect(scheduleChanges(tx as never, 'me', date(6))).resolves.toMatchObject([{ reviewed: true }]);
+    const [notice] = await scheduleChanges(tx as never, 'me', date(5));
+    cancellation.cancellationParticipants[0].reviewedRevision = notice.revision;
+    cancellation.updatedAt = date(5);
+    await expect(scheduleChanges(tx as never, 'me', date(6))).resolves.toMatchObject([
+      { revision: notice.revision, reviewed: true },
+    ]);
+
+    cancellation.name = 'Novo nome';
+    const [updated] = await scheduleChanges(tx as never, 'me', date(6));
+    expect(updated).toMatchObject({ reviewed: false, event: { name: 'Novo nome' } });
+    expect(updated.revision).not.toBe(notice.revision);
   });
 
   it('shows conflicts across calendar dates and keeps unpublished details private', async () => {
