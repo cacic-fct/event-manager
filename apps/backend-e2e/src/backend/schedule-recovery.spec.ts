@@ -1,14 +1,19 @@
 import { randomUUID } from 'node:crypto';
+import { jest } from '@jest/globals';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { type Prisma, PrismaClient } from '@prisma/client';
 import axios from 'axios';
-import { AccountManagerGrpcClient } from '@cacic-fct/backend/ticketing-testing';
 import { CURRENT_USER_MY_DAY_QUERY, type CurrentUserMyDayQuery } from '@cacic-fct/event-manager-public-contracts';
 import { Permission } from '@cacic-fct/shared-permissions';
 import { loginTestAccount } from '../support/keycloak';
 import { getBackendE2eApp } from '../support/test-setup';
 
-const { jest } = import.meta;
+// Keep the transactional audit writes real. The search index is outside this HTTP suite,
+// and its background retries would race deletion of the per-test audit rows.
+jest.unstable_mockModule('../../../backend/src/app/audit-log/audit-log.synchronization', () => ({
+  synchronizeAuditLogEntry: jest.fn(),
+}));
+
 const describeKeycloak = process.env.KEYCLOAK_BACKED_E2E === 'true' ? describe : describe.skip;
 type Session = Awaited<ReturnType<typeof loginTestAccount>>;
 type Change = {
@@ -72,6 +77,7 @@ describeKeycloak('Schedule changes over HTTP with Keycloak and PostgreSQL', () =
     }
     prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
     // Keycloak supplies the identity. No external directory supplies additional audience grants.
+    const { AccountManagerGrpcClient } = await import('@cacic-fct/backend/ticketing-testing');
     jest.spyOn(getBackendE2eApp().get(AccountManagerGrpcClient), 'lookupUsersByEmail').mockResolvedValue([]);
     organizer = await loginTestAccount('super-admin');
     participant = await loginTestAccount('professor');
@@ -180,7 +186,8 @@ describeKeycloak('Schedule changes over HTTP with Keycloak and PostgreSQL', () =
       hasContent: true,
       changes: [{ kind: 'CANCELED', confirmed: false, reviewed: false, event: { id: event.id } }],
     });
-    const revision = day.currentUserMyDay.changes![0].revision;
+    const revision = day.currentUserMyDay.changes?.[0]?.revision;
+    if (!revision) throw new Error('Expected a reviewable cancellation in My Day.');
     const history = `query History($majorEventId: String!) {
       result: currentUserMajorEventSubscription(majorEventId: $majorEventId) {
         selectedEvents { id } canceledEvents { id name }
@@ -332,7 +339,8 @@ describeKeycloak('Schedule changes over HTTP with Keycloak and PostgreSQL', () =
         confirmed: true,
       }),
     ]);
-    const notice = notices.find((item) => item.event.id === target.id)!;
+    const notice = notices.find((item) => item.event.id === target.id);
+    if (!notice) throw new Error('Expected a notice for the transferred seat.');
     const read = { id: target.id, revision: notice.revision };
     await expect(graphql(organizer, acknowledge, read)).rejects.toThrow('A programação mudou');
     await expect(graphql(participant, acknowledge, { ...read, revision: 'stale' })).rejects.toThrow(

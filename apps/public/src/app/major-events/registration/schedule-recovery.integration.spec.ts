@@ -24,6 +24,12 @@ import { SubscriptionFormFlowService } from './standard/subscription-form-flow.s
 
 registerLocaleData(localePt);
 
+function currentDialog() {
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+  if (!dialog) throw new Error('Diálogo de revisão ausente.');
+  return dialog;
+}
+
 async function setup(ranked: boolean) {
   const majorEvent = createPublicMajorEvent({
     id: 'major',
@@ -110,8 +116,7 @@ async function setup(ranked: boolean) {
 
   async function openReview() {
     await click(ranked ? 'Continuar' : 'Revisar troca');
-    const summary = document.querySelector<HTMLElement>('[role="dialog"]');
-    if (!summary) throw new Error('Resumo da inscrição ausente.');
+    const summary = currentDialog();
     expect(summary.textContent).toContain('Estudante');
     expect(summary.textContent).not.toContain('R$');
     expect(summary.textContent).toContain(target.name);
@@ -182,7 +187,7 @@ describe.each([false, true])('confirmed registration recovery, ranked=%s', (rank
     const offer = { revision: 'offer-1', ranked, leaving: [source], joining: [target] };
     review.flush({ data: { reviewMajorSwitch: offer } });
     await fixture.whenStable();
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const dialog = currentDialog();
     expect(dialog.textContent).toContain(source.name);
     expect(dialog.textContent).toContain(target.name);
     expect(dialog.textContent).not.toContain(automatic.name);
@@ -196,7 +201,7 @@ describe.each([false, true])('confirmed registration recovery, ranked=%s', (rank
     expect(fresh.request.body.variables.input).toEqual(input);
     fresh.flush({ data: { reviewMajorSwitch: { ...offer, revision: 'offer-2' } } });
     await fixture.whenStable();
-    await click('Confirmar troca', document.querySelector('[role="dialog"]')!);
+    await click('Confirmar troca', currentDialog());
     const mutation = request(
       ranked
         ? 'mutation UpsertCurrentUserRankedMajorEventSubscription'
