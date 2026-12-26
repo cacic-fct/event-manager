@@ -38,6 +38,7 @@ CREATE TABLE "EventScheduleDeliveryOutbox" (
     "canceled" BOOLEAN NOT NULL,
     "nextDispatchAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "recipientSnapshot" BOOLEAN NOT NULL DEFAULT FALSE,
+    "notificationCompleted" BOOLEAN NOT NULL DEFAULT FALSE,
     "projectionEventIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
     "formIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
     CONSTRAINT "EventScheduleDeliveryOutbox_pkey" PRIMARY KEY ("eventId", "revision", "canceled")

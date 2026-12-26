@@ -55,11 +55,7 @@ Evite trocar a estratégia sem planejar migração, porque isso cria caixas de n
 Os identificadores são contratos versionados no catálogo `apps/backend/src/app/notifications/novu-workflow-identifiers.ts`. Development e Production devem publicar os mesmos identificadores; as credenciais selecionam o ambiente. Alterações nesses contratos devem atualizar o catálogo, os testes e os workflows no Novu em conjunto.
 ### Alterações na programação
 
-A alteração e a intenção de notificar são persistidas na mesma transação. A fila `event-schedule-change` é exclusiva para avisos de programação. O backend consulta as pendências no PostgreSQL a cada 30 segundos e volta a enfileirar o trabalho após falhas ou perda de dados no Redis. O registro permanece pendente até a confirmação do Novu para todos os destinatários elegíveis. Antes de enviar um aviso de reagendamento, o processador verifica se a pessoa ainda tem uma mudança de horário para conferir.
-
 A transação também registra as atualizações pendentes de busca, sitemap, presença on-line e catálogo em tempo real. No cancelamento, inclui a atividade substituta, as pessoas afetadas e os resultados de formulários que precisam ser atualizados. O processador retoma essas atualizações mesmo após uma reinicialização. Para enviar avisos de cancelamento, consulta a lista registrada e verifica se cada pessoa ainda pode ver a atividade, inclusive se o grande evento associado continua publicado. A unificação de pessoas mantém os avisos vinculados à pessoa ativa. Em caso de reversão, os avisos transferidos voltam ao cadastro de origem.
-
-Publique o workflow **event-schedule-changed** como **Critical** em cada ambiente, com In-App e Push. Use `title`, `body`, `actionLabel` e `redirectUrl` do payload. O destino é `/app/schedule-changes`. O identificador de transação combina evento, revisão e assinante para o rastreamento e a deduplicação pelo Novu. Uma falha parcial pode repetir solicitações já aceitas, e a deduplicação depende do processamento do Novu. Consulte a [documentação do Novu sobre reenvio de eventos](https://docs.novu.co/guides/analytics/databricks).
 
 ### Configuração dos templates
 

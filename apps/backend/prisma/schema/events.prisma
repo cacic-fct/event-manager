@@ -256,6 +256,7 @@ model EventScheduleDeliveryOutbox {
   canceled Boolean
   nextDispatchAt DateTime @default(now())
   recipientSnapshot Boolean @default(false)
+  notificationCompleted Boolean @default(false)
   projectionEventIds String[] @default([])
   formIds String[] @default([])
 

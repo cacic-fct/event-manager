@@ -11,8 +11,8 @@ describe('schedule notification delivery', () => {
   let notifications: { mapPersonToRecipient: jest.Mock; notifyScheduleChange: jest.Mock };
   let schedule: EventScheduleProcessor;
   const outbox = { findUnique: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn() };
-  const effects = { syncEvents: jest.fn() };
-  const forms = { emitResultsDeltas: jest.fn() };
+  const effects = { syncEvents: jest.fn(async () => undefined) };
+  const forms = { emitResultsDeltas: jest.fn(async () => undefined) };
   beforeEach(() => {
     prisma = {
       auditLogEntry: {
@@ -129,24 +129,35 @@ describe('schedule notification delivery', () => {
     expect(outbox.deleteMany).not.toHaveBeenCalled();
   });
 
-  it('retries cancellation projections before clearing the pending delivery', async () => {
-    outbox.findUnique.mockResolvedValue({
+  it('delivers cancellation notices during a projection failure and retries only unfinished work', async () => {
+    const pending = {
       projectionEventIds: ['event', 'replacement'],
       formIds: ['form'],
       recipientSnapshot: true,
+      notificationCompleted: false,
+    };
+    outbox.findUnique.mockResolvedValueOnce(pending).mockResolvedValueOnce({
+      ...pending,
+      formIds: [],
+      notificationCompleted: true,
     });
     effects.syncEvents.mockRejectedValueOnce(new Error('Search unavailable'));
     const job = { data: { ...data, change: 'CANCELED' } } as never;
     await expect(schedule.process(job)).rejects.toThrow('Search unavailable');
-    expect(outbox.updateMany).not.toHaveBeenCalled();
+    expect(notifications.notifyScheduleChange).toHaveBeenCalledTimes(1);
+    expect(outbox.updateMany).toHaveBeenCalledWith({ where: expect.anything(), data: { notificationCompleted: true } });
+    expect(outbox.updateMany).toHaveBeenCalledWith({ where: expect.anything(), data: { formIds: [] } });
+    expect(outbox.updateMany).toHaveBeenCalledTimes(2);
     expect(outbox.deleteMany).not.toHaveBeenCalled();
     await schedule.process(job);
     expect(effects.syncEvents).toHaveBeenLastCalledWith(['event', 'replacement'], {
       throwOnSearchError: true,
       throwOnRealtimeError: true,
     });
-    expect(forms.emitResultsDeltas).toHaveBeenLastCalledWith(['form'], { throwOnError: true });
-    expect(outbox.updateMany).toHaveBeenCalledTimes(1);
+    expect(forms.emitResultsDeltas).toHaveBeenCalledWith(['form'], { throwOnError: true });
+    expect(forms.emitResultsDeltas).toHaveBeenCalledTimes(1);
+    expect(notifications.notifyScheduleChange).toHaveBeenCalledTimes(1);
+    expect(outbox.updateMany).toHaveBeenLastCalledWith({ where: expect.anything(), data: { projectionEventIds: [] } });
     expect(outbox.deleteMany).toHaveBeenCalledTimes(1);
   });
 

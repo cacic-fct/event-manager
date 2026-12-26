@@ -30,18 +30,35 @@ export class EventScheduleProcessor extends WorkerHost {
     const pending = await this.prisma.eventScheduleDeliveryOutbox.findUnique({ where });
     if (!pending) return;
 
-    if (pending.projectionEventIds.length || pending.formIds.length) {
-      await Promise.all([
-        this.effects.syncEvents(pending.projectionEventIds, { throwOnSearchError: true, throwOnRealtimeError: true }),
-        this.forms.emitResultsDeltas(pending.formIds, { throwOnError: true }),
-      ]);
-      await this.prisma.eventScheduleDeliveryOutbox.updateMany({
-        where: key,
-        data: { projectionEventIds: [], formIds: [] },
-      });
+    const tasks: Promise<unknown>[] = [];
+    if (pending.projectionEventIds.length) {
+      tasks.push(
+        this.effects
+          .syncEvents(pending.projectionEventIds, { throwOnSearchError: true, throwOnRealtimeError: true })
+          .then(() =>
+            this.prisma.eventScheduleDeliveryOutbox.updateMany({ where: key, data: { projectionEventIds: [] } }),
+          ),
+      );
+    }
+    if (pending.formIds.length) {
+      tasks.push(
+        this.forms
+          .emitResultsDeltas(pending.formIds, { throwOnError: true })
+          .then(() => this.prisma.eventScheduleDeliveryOutbox.updateMany({ where: key, data: { formIds: [] } })),
+      );
+    }
+    if (!pending.notificationCompleted) {
+      tasks.push(
+        this.notifyScheduleChange(job.data, pending.recipientSnapshot).then(() =>
+          this.prisma.eventScheduleDeliveryOutbox.updateMany({ where: key, data: { notificationCompleted: true } }),
+        ),
+      );
     }
 
-    await this.notifyScheduleChange(job.data, pending.recipientSnapshot);
+    const results = await Promise.allSettled(tasks);
+    const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, 'Falha no processamento das alterações de programação.');
     await this.prisma.eventScheduleDeliveryOutbox.deleteMany({ where: key });
   }
 

@@ -43,4 +43,40 @@ describe('ticket realtime outbox', () => {
       ['admin-event-tickets', 'event-1'],
     ]);
   });
+
+  it('keeps a ticket invalidation pending when Redis delivery falls back to local listeners', async () => {
+    const outbox = {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          id: 'notice',
+          scopeType: TicketRealtimeScopeType.USER,
+          recipientUserId: 'user-a',
+          type: TicketRealtimeInvalidationType.TRANSFERS_CHANGED,
+          createdAt: new Date(),
+          attempts: 0,
+        },
+      ]),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    };
+    const invalidations = {
+      scope: jest.fn().mockReturnValue('ticket-scope'),
+      publish: jest.fn(async (_scope, _data, options?: { throwOnError?: boolean }) => {
+        if (options?.throwOnError) throw new Error('Redis unavailable');
+      }),
+    };
+    const service = new TicketRealtimeService({ ticketRealtimeOutbox: outbox } as never, invalidations as never);
+
+    await service['publishPending']();
+
+    expect(outbox.updateMany).toHaveBeenCalledTimes(2);
+    expect(outbox.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'notice', publishedAt: null },
+      data: {
+        attempts: 1,
+        nextAttemptAt: expect.any(Date),
+        leaseUntil: null,
+        lastError: 'Realtime publication failed.',
+      },
+    });
+  });
 });

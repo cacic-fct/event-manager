@@ -1,5 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
 import axios from 'axios';
+import { getBackendE2eApp } from './test-setup';
+
+const requireFixture = createRequire(import.meta.url);
 
 export function readSessionCookie(setCookie: string[] | string | undefined): string {
   const cookies = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
@@ -12,18 +16,18 @@ export function readSessionCookie(setCookie: string[] | string | undefined): str
 }
 
 export async function loginTestAccount(account: 'super-admin' | 'professor') {
-  const file = new URL('../../../../docker/keycloak/cacic-sso-realm.json', import.meta.url);
-  const realm = JSON.parse(readFileSync(file, 'utf8')) as {
+  const realm = requireFixture('../../../../docker/keycloak/cacic-sso-realm.json') as {
     users: { username: string; credentials?: { type: string; value: string }[] }[];
   };
   const user = realm.users.find((item) => item.username === account + '@unesp.br');
   const password = user?.credentials?.find((item) => item.type === 'password')?.value;
   if (!user || !password) throw new Error('Missing test account in the imported realm.');
 
+  const address = getBackendE2eApp().getHttpServer().address() as AddressInfo;
   const response = await axios.post<{ user: { sub: string } }>(
-    '/api/auth/password-login',
+    `http://127.0.0.1:${address.port}/api/auth/password-login`,
     { email: user.username, password },
-    { validateStatus: () => true },
+    { maxRedirects: 0, proxy: false, validateStatus: () => true },
   );
   expect(response.status).toBe(201);
   return { userId: response.data.user.sub, cookie: readSessionCookie(response.headers['set-cookie']) };
