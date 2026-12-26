@@ -1,13 +1,8 @@
 import { jest as jestEsm } from '@jest/globals';
 const { jest } = import.meta;
-jestEsm.unstable_mockModule('typesense', () => ({
-  __esModule: true,
-  default: {
-    Client: jest.fn(),
-  },
-}));
+jestEsm.mock('typesense', () => ({ Client: jest.fn() }));
 
-const Typesense = (await import('typesense')).default;
+const Typesense = jestEsm.requireMock<typeof import('typesense')>('typesense');
 const { buildTypesenseClient, buildTypesenseNodeConfigFromUrl } = await import('./typesense-search.client');
 const typesenseClientConstructor = Typesense.Client as unknown as jest.Mock;
 

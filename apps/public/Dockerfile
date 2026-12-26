@@ -40,4 +40,4 @@ COPY --from=builder --chown=app:app /workspace/dist/apps/public/3rdpartylicenses
 
 USER app
 EXPOSE 4000
-CMD ["node", "server/server.mjs"]
+CMD ["node", "server/runtime.mjs"]

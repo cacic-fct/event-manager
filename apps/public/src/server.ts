@@ -1,19 +1,11 @@
-import {
-  AngularNodeAppEngine,
-  createNodeRequestHandler,
-  isMainModule,
-  writeResponseToNodeResponse,
-} from '@angular/ssr/node';
 import { applyCspToHtmlResponse, OPENSTREETMAP_TILE_REFERRER_POLICY } from '@cacic-fct/shared-utils';
 import express, { type NextFunction, type Request, type Response as ExpressResponse } from 'express';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appRoutes } from './app/app.routes';
 import { NOINDEX_HEADERS, shouldNoindexPublicPath } from './app/search-indexing';
 import { frontendVersionStream } from './server/frontend-version-stream';
 
-import { collectPaths } from '@cacic-fct/shared-angular';
 import xmlbuilder from 'xmlbuilder';
 
 const serverDistFolder = dirname(fileURLToPath(import.meta.url));
@@ -28,8 +20,6 @@ const sitemapGraphqlUrl =
   (process.env['NODE_ENV'] === 'production' ? 'http://backend:3000/api/graphql' : 'http://localhost:3000/api/graphql');
 const sitemapRequestTimeoutMs = 10_000;
 
-validateServerEnvironment();
-
 type PublicEventSitemapEntry = {
   id: string;
   updatedAt: string;
@@ -40,203 +30,192 @@ type PublicEventSitemapPage = {
   pageCount: number;
 };
 
-const app = express();
-const angularApp = new AngularNodeAppEngine({
-  allowedHosts: ['eventos.cacic.com.br'],
-  trustProxyHeaders: [
-    'x-forwarded-host',
-    'x-forwarded-proto',
-    'x-forwarded-server',
-    'x-forwarded-for',
-    'x-forwarded-port',
-  ],
-});
+type PublicRenderer = {
+  handle(request: Request): Promise<Response | null>;
+};
 
-app.use((req, res, next) => {
-  res.setHeader('Referrer-Policy', publicReferrerPolicy);
-  if (req.path.startsWith('/app/') && shouldNoindexPublicPath(req.originalUrl.slice('/app/'.length))) {
-    res.set(NOINDEX_HEADERS);
-  }
-  next();
-});
-
-app.get('/app/api/version/events', frontendVersionStream(publicAppVersion));
-
-app.get('/app/api/version', (_req, res) => {
-  res.set({
-    'Cache-Control': 'no-store, max-age=0',
-    'CDN-Cache-Control': 'no-store',
+export function createPublicApp(
+  angularApp: PublicRenderer,
+  staticSitemap: () => string | Promise<string>,
+  writeResponseToNodeResponse: (response: Response, res: ExpressResponse) => Promise<void>,
+) {
+  validateServerEnvironment();
+  const app = express();
+  app.use((req, res, next) => {
+    res.setHeader('Referrer-Policy', publicReferrerPolicy);
+    if (req.path.startsWith('/app/') && shouldNoindexPublicPath(req.originalUrl.slice('/app/'.length))) {
+      res.set(NOINDEX_HEADERS);
+    }
+    next();
   });
-  res.json({ version: publicAppVersion });
-});
 
-app.get('/app/sitemap.xml', (_req, res) => {
-  sendXml(res, buildSitemapIndex(['/app/sitemaps/static.xml', '/app/sitemaps/events.xml']));
-});
+  app.get('/app/api/version/events', frontendVersionStream(publicAppVersion));
 
-app.get('/app/sitemaps/static.xml', (_req, res) => {
-  const routes = Array.from(new Set(collectPaths(appRoutes)))
-    .map((route) => (route.startsWith('/') ? route : `/${route}`))
-    .filter((route) => !route.includes(':') && !shouldNoindexPublicPath(route));
+  app.get('/app/api/version', (_req, res) => {
+    res.set({
+      'Cache-Control': 'no-store, max-age=0',
+      'CDN-Cache-Control': 'no-store',
+    });
+    res.json({ version: publicAppVersion });
+  });
 
-  sendXml(res, buildUrlSet(routes.map((route) => ({ loc: `${publicAppOrigin}/app${route}` }))));
-});
+  app.get('/app/sitemap.xml', (_req, res) => {
+    sendXml(res, buildSitemapIndex(['/app/sitemaps/static.xml', '/app/sitemaps/events.xml']));
+  });
 
-app.get('/app/sitemaps/events.xml', async (_req, res, next) => {
-  try {
-    const { pageCount } = await getPublicEventSitemapPage(0);
-    sendXml(res, buildSitemapIndex(Array.from({ length: pageCount }, (_, page) => `/app/sitemaps/events/${page}.xml`)));
-  } catch (error) {
-    next(error);
-  }
-});
+  app.get('/app/sitemaps/static.xml', async (_req, res) => {
+    sendXml(res, await staticSitemap());
+  });
 
-app.get('/app/sitemaps/events/:page.xml', async (req, res, next) => {
-  const page = Number(req.params['page']);
-  if (!Number.isSafeInteger(page) || page < 0) {
-    res.sendStatus(404);
-    return;
-  }
+  app.get('/app/sitemaps/events.xml', async (_req, res, next) => {
+    try {
+      const { pageCount } = await getPublicEventSitemapPage(0);
+      sendXml(
+        res,
+        buildSitemapIndex(Array.from({ length: pageCount }, (_, page) => `/app/sitemaps/events/${page}.xml`)),
+      );
+    } catch (error) {
+      next(error);
+    }
+  });
 
-  try {
-    const sitemapPage = await getPublicEventSitemapPage(page);
-    if (page >= sitemapPage.pageCount) {
+  app.get('/app/sitemaps/events/:page.xml', async (req, res, next) => {
+    const page = Number(req.params['page']);
+    if (!Number.isSafeInteger(page) || page < 0) {
       res.sendStatus(404);
       return;
     }
 
-    sendXml(
-      res,
-      buildUrlSet(
-        sitemapPage.entries.map(({ id, updatedAt }) => ({
-          loc: `${publicAppOrigin}/app/event/${encodeURIComponent(id)}`,
-          lastmod: new Date(updatedAt),
-        })),
-      ),
-    );
-  } catch (error) {
-    next(error);
-  }
-});
-
-/**
- * Serve static files from /browser
- */
-app.use(
-  '/app/.well-known',
-  express.static(join(browserDistFolder, '.well-known'), {
-    dotfiles: 'allow',
-    index: false,
-    redirect: false,
-    maxAge: '1y',
-  }),
-);
-
-app.get(['/app/index.html', '/app/index.csr.html'], async (req, res, next) => {
-  try {
-    const html = await readFile(join(browserDistFolder, basename(req.path)), 'utf8');
-    await writeResponseToNodeResponse(
-      await applyCspToHtmlResponse(
-        new Response(html, {
-          headers: { 'Content-Type': 'text/html; charset=utf-8' },
-        }),
-        publicCspPolicy,
-        addTurnstileSiteKeyMeta,
-      ),
-      res,
-    );
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.use(
-  '/app',
-  express.static(browserDistFolder, {
-    maxAge: '1y',
-    index: false,
-    redirect: false,
-    setHeaders: (res, path) => {
-      const fileName = basename(path);
-      const extension = extname(path);
-
-      if (fileName === 'cacic-public-worker.js' || fileName === 'novu-ngsw-worker.js') {
-        res.setHeader('Cache-Control', 'no-store, max-age=0');
-        res.setHeader('CDN-Cache-Control', 'no-store');
-        res.setHeader('Service-Worker-Allowed', '/app/');
+    try {
+      const sitemapPage = await getPublicEventSitemapPage(page);
+      if (page >= sitemapPage.pageCount) {
+        res.sendStatus(404);
         return;
       }
 
-      if (fileName === 'novu-push-handler.js' || fileName === 'manifest.webmanifest' || extension === '.html') {
-        res.setHeader('Cache-Control', 'no-store, max-age=0');
-        res.setHeader('CDN-Cache-Control', 'no-store');
-      }
-    },
-  }),
-);
+      sendXml(
+        res,
+        buildUrlSet(
+          sitemapPage.entries.map(({ id, updatedAt }) => ({
+            loc: `${publicAppOrigin}/app/event/${encodeURIComponent(id)}`,
+            lastmod: new Date(updatedAt),
+          })),
+        ),
+      );
+    } catch (error) {
+      next(error);
+    }
+  });
 
-/**
- * Handle all other requests by rendering the Angular application.
- */
-app.use('/{*splat}', (req, res, next) => {
-  angularApp
-    .handle(req)
-    .then(async (response) => {
-      if (!response) {
-        next();
-        return;
-      }
-
-      const configuredResponse = isHtmlResponse(response)
-        ? await applyCspToHtmlResponse(response, publicCspPolicy, addTurnstileSiteKeyMeta)
-        : response;
-      await writeResponseToNodeResponse(configuredResponse, res);
-    })
-    .catch(next);
-});
-
-app.use((error: unknown, req: Request, res: ExpressResponse, next: NextFunction) => {
-  const sitemapRequest = req.path.startsWith('/app/sitemaps/');
-  console.error(
-    JSON.stringify({
-      level: 'error',
-      event: sitemapRequest ? 'public_sitemap_request_failed' : 'public_request_failed',
-      request: {
-        method: req.method,
-        path: req.originalUrl,
-        id: req.get('x-request-id') ?? req.get('cf-ray') ?? undefined,
-      },
-      ...(sitemapRequest ? { sitemapApi: safeUrlForLog(sitemapGraphqlUrl) } : {}),
-      error: describeError(error),
+  /**
+   * Serve static files from /browser
+   */
+  app.use(
+    '/app/.well-known',
+    express.static(join(browserDistFolder, '.well-known'), {
+      dotfiles: 'allow',
+      index: false,
+      redirect: false,
+      maxAge: '1y',
     }),
   );
 
-  if (res.headersSent) {
-    next(error);
-    return;
-  }
-
-  res
-    .status(sitemapRequest ? 502 : 500)
-    .type('text/plain')
-    .send(sitemapRequest ? 'Sitemap temporarily unavailable.' : 'Internal Server Error');
-});
-
-/**
- * Start the server if this module is the main entry point, or it is ran via PM2.
- * The server listens on the port defined by the `PORT` environment variable, or defaults to 4000.
- */
-if (isMainModule(import.meta.url) || process.env['pm_id']) {
-  const port = process.env['PORT'] || 4000;
-  app.listen(port, () => {
-    console.log(`Node Express server listening on http://localhost:${port}`);
+  app.get(['/app/index.html', '/app/index.csr.html'], async (req, res, next) => {
+    try {
+      const html = await readFile(join(browserDistFolder, basename(req.path)), 'utf8');
+      await writeResponseToNodeResponse(
+        await applyCspToHtmlResponse(
+          new Response(html, {
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          }),
+          publicCspPolicy,
+          addTurnstileSiteKeyMeta,
+        ),
+        res,
+      );
+    } catch (error) {
+      next(error);
+    }
   });
+
+  app.use(
+    '/app',
+    express.static(browserDistFolder, {
+      maxAge: '1y',
+      index: false,
+      redirect: false,
+      setHeaders: (res, path) => {
+        const fileName = basename(path);
+        const extension = extname(path);
+
+        if (fileName === 'cacic-public-worker.js' || fileName === 'novu-ngsw-worker.js') {
+          res.setHeader('Cache-Control', 'no-store, max-age=0');
+          res.setHeader('CDN-Cache-Control', 'no-store');
+          res.setHeader('Service-Worker-Allowed', '/app/');
+          return;
+        }
+
+        if (fileName === 'novu-push-handler.js' || fileName === 'manifest.webmanifest' || extension === '.html') {
+          res.setHeader('Cache-Control', 'no-store, max-age=0');
+          res.setHeader('CDN-Cache-Control', 'no-store');
+        }
+      },
+    }),
+  );
+
+  /**
+   * Handle all other requests by rendering the Angular application.
+   */
+  app.use('/{*splat}', (req, res, next) => {
+    angularApp
+      .handle(req)
+      .then(async (response) => {
+        if (!response) {
+          next();
+          return;
+        }
+
+        const configuredResponse = isHtmlResponse(response)
+          ? await applyCspToHtmlResponse(response, publicCspPolicy, addTurnstileSiteKeyMeta)
+          : response;
+        await writeResponseToNodeResponse(configuredResponse, res);
+      })
+      .catch(next);
+  });
+
+  app.use((error: unknown, req: Request, res: ExpressResponse, next: NextFunction) => {
+    const sitemapRequest = req.path.startsWith('/app/sitemaps/');
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        event: sitemapRequest ? 'public_sitemap_request_failed' : 'public_request_failed',
+        request: {
+          method: req.method,
+          path: req.originalUrl,
+          id: req.get('x-request-id') ?? req.get('cf-ray') ?? undefined,
+        },
+        ...(sitemapRequest ? { sitemapApi: safeUrlForLog(sitemapGraphqlUrl) } : {}),
+        error: describeError(error),
+      }),
+    );
+
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+
+    res
+      .status(sitemapRequest ? 502 : 500)
+      .type('text/plain')
+      .send(sitemapRequest ? 'Sitemap temporarily unavailable.' : 'Internal Server Error');
+  });
+
+  return app;
 }
 
-/**
- * Request handler used by the Angular CLI (for dev-server and during build) or Firebase Cloud Functions.
- */
-export const reqHandler = createNodeRequestHandler(app);
+export function buildStaticSitemap(routes: string[]): string {
+  return buildUrlSet(routes.map((route) => ({ loc: `${publicAppOrigin}/app${route}` })));
+}
 
 async function getPublicEventSitemapPage(page: number): Promise<PublicEventSitemapPage> {
   const response = await fetch(sitemapGraphqlUrl, {

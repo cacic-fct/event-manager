@@ -1,5 +1,4 @@
-import { toNodeHandler } from '@modelcontextprotocol/node';
-import { createMcpHandler, type CallToolResult, type McpServer } from '@modelcontextprotocol/server';
+import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { HttpException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
@@ -40,6 +39,10 @@ export async function handleMcpRequest(
   const toolCompleted = new Promise<void>((resolve) => {
     completeTool = resolve;
   });
+  const [{ toNodeHandler }, { createMcpHandler }] = await Promise.all([
+    import('@modelcontextprotocol/node'),
+    import('@modelcontextprotocol/server'),
+  ]);
   const handler = createMcpHandler(
     () =>
       createServer(async (work) => {

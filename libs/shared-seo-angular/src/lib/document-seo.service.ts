@@ -50,7 +50,12 @@ export class DocumentSeoService {
       script.type = 'application/ld+json';
       this.document.head.appendChild(script);
     }
-    script.replaceChildren(this.document.createTextNode(JSON.stringify(data)));
+    // SSR serializes script contents as raw text. Escape markup before adding a text node.
+    const json = JSON.stringify(data)?.replaceAll('<', '\\u003c');
+    while (script.firstChild) {
+      script.removeChild(script.firstChild);
+    }
+    script.appendChild(this.document.createTextNode(json));
   }
 
   removeJsonLd(id: string): void {

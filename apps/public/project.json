@@ -18,12 +18,12 @@
       "outputs": ["{workspaceRoot}/dist/apps/public"],
       "defaultConfiguration": "production",
       "options": {
-        "commands": ["node apps/public/workbox/build-public-workbox.mjs"],
+        "commands": ["node apps/public/build-server.mjs", "node apps/public/workbox/build-public-workbox.mjs"],
         "parallel": false
       },
       "configurations": {
         "production": {
-          "commands": ["node apps/public/workbox/build-public-workbox.mjs"],
+          "commands": ["node apps/public/build-server.mjs", "node apps/public/workbox/build-public-workbox.mjs"],
           "parallel": false
         },
         "development": {
@@ -53,7 +53,7 @@
         "styles": ["apps/public/src/styles.scss"],
         "server": "apps/public/src/main.server.ts",
         "ssr": {
-          "entry": "apps/public/src/server.ts"
+          "entry": "apps/public/src/angular-server.ts"
         },
         "outputMode": "server"
       },
