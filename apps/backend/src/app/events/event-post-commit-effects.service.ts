@@ -5,6 +5,7 @@ import { EVENT_SCHEDULE_QUEUE, type EventInformationJob } from './event-subscrib
 import { formatEventLocation } from '@cacic-fct/shared-utils';
 import { Inject, Injectable, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { EventType, Prisma, PublicationState } from '@prisma/client';
+import { isDeepStrictEqual } from 'node:util';
 import { OnlineAttendanceNotificationJobsService } from '../attendance/online-attendance-notification-jobs.service';
 import { ANONYMOUS_AUDIENCE, audienceContext } from '../audiences/audience-context';
 import { PrismaService } from '../prisma/prisma.service';
@@ -233,33 +234,54 @@ export class EventPostCommitEffectsService implements OnModuleInit, OnModuleDest
       return;
     }
 
-    const throwOnSearchError = options.throwOnSearchError && this.typesenseSearch.isEnabled();
-    try {
-      await this.runAsSystem(async () => {
-        const events = await this.prisma.event.findMany({
-          where: { id: { in: uniqueIds } },
-          select: EVENT_EFFECTS_SELECT,
-        });
-        const eventsById = new Map(events.map((event) => [event.id, event]));
-
-        await this.sitemap.refresh();
-        await Promise.all(
-          uniqueIds.map(async (eventId) => {
-            const event = eventsById.get(eventId);
-            if (!event || event.deletedAt) {
-              if (throwOnSearchError) await this.typesenseSearch.deleteEvent(eventId, true);
-              else await this.typesenseSearch.deleteEvent(eventId);
-              return;
-            }
-            await this.upsertEventSearchDocument(event, throwOnSearchError);
-            await this.onlineAttendanceNotifications.scheduleEvent(event);
-          }),
-        );
-      });
-    } finally {
-      if (!options.throwOnRealtimeError) await this.publishInvalidationsBestEffort('event');
+    const projections = this.runAsSystem(() => this.syncEventProjections(uniqueIds, options));
+    if (options.throwOnRealtimeError) {
+      const results = await Promise.allSettled([projections, this.publishInvalidations('event', true)]);
+      const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, 'Falha na atualização do catálogo de atividades.');
+      return;
     }
-    if (options.throwOnRealtimeError) await this.publishInvalidations('event', true);
+
+    try {
+      await projections;
+    } finally {
+      await this.publishInvalidationsBestEffort('event');
+    }
+  }
+
+  private async syncEventProjections(eventIds: string[], options: PostCommitSyncOptions): Promise<void> {
+    const throwOnSearchError = options.throwOnSearchError && this.typesenseSearch.isEnabled();
+    const fetchEvents = async () => {
+      const events = await this.prisma.event.findMany({
+        where: { id: { in: eventIds } },
+        select: EVENT_EFFECTS_SELECT,
+      });
+      return new Map(events.map((event) => [event.id, event]));
+    };
+
+    await this.sitemap.refresh();
+    const events = await fetchEvents();
+    const results = await Promise.allSettled(
+      eventIds.map(async (eventId) => {
+        const event = events.get(eventId);
+        if (!event || event.deletedAt) {
+          if (throwOnSearchError) await this.typesenseSearch.deleteEvent(eventId, true);
+          else await this.typesenseSearch.deleteEvent(eventId);
+          return;
+        }
+        await this.upsertEventSearchDocument(event, throwOnSearchError);
+        await this.onlineAttendanceNotifications.scheduleEvent(event);
+      }),
+    );
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) throw failure.reason;
+
+    // A concurrent edit or deletion can finish projecting while this worker writes an older snapshot.
+    // Keep the durable work pending so the next attempt projects the current state.
+    if (options.throwOnSearchError && !isDeepStrictEqual(events, await fetchEvents())) {
+      throw new Error('As atividades mudaram durante a atualização das projeções de programação.');
+    }
   }
 
   async upsertEventGroup(eventGroup: EventGroupPostCommitRecord): Promise<void> {

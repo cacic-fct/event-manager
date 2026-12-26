@@ -152,7 +152,7 @@ export class TicketRealtimeService implements OnModuleInit, OnModuleDestroy {
         }
 
         try {
-          await this.invalidations.publish(scope, data);
+          await this.invalidations.publish(scope, data, { throwOnError: true });
           await this.prisma.ticketRealtimeOutbox.updateMany({
             where: { id: record.id, publishedAt: null },
             data: { publishedAt: new Date(), leaseUntil: null, lastError: null },

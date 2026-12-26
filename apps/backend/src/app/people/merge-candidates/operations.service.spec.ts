@@ -276,9 +276,9 @@ describe('MergeCandidateOperationsService', () => {
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 
-  it('rolls back a merge operation and restores moved relations plus snapshots', async () => {
+  it.each(['complete', 'missing cancellation', 'merged target'])('handles merge reversal with %s', async (scenario) => {
     const tx = createTransaction();
-    const target = person({ id: 'target-person' });
+    const target = person({ id: 'target-person', mergedIntoId: scenario === 'merged target' ? 'other-person' : null });
     const source = person({ id: 'source-person', mergedIntoId: target.id, deletedAt: new Date() });
     const operation = {
       id: 'operation-1',
@@ -444,7 +444,20 @@ describe('MergeCandidateOperationsService', () => {
     tx.peopleMergeOperation.findFirst.mockResolvedValue(operation);
     tx.people.findUnique.mockResolvedValueOnce(target).mockResolvedValueOnce(source);
     tx.mergeCandidate.update.mockResolvedValue(updatedCandidate);
+    tx.eventCancellationParticipant.updateMany.mockResolvedValue({
+      count: scenario === 'missing cancellation' ? 0 : 1,
+    });
     prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+
+    if (scenario !== 'complete') {
+      await expect(service.undoMergeCandidatePeople('candidate-1', 'actor-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(tx.people.update).not.toHaveBeenCalled();
+      expect(tx.peopleMergeOperation.update).not.toHaveBeenCalled();
+      expect(auditLog.record).not.toHaveBeenCalled();
+      return;
+    }
 
     await expect(service.undoMergeCandidatePeople('candidate-1', 'actor-1')).resolves.toBe(updatedCandidate);
     expect(tx.eventCancellationParticipant.updateMany).toHaveBeenCalledWith({

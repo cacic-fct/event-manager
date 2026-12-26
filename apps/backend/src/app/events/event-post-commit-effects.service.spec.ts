@@ -408,6 +408,49 @@ describe('EventPostCommitEffectsService', () => {
     expect(realtime.publish).toHaveBeenCalledWith('admin-workspace', expect.any(Object), { throwOnError: true });
   });
 
+  it('invalidates both catalogs even when schedule sitemap refresh fails', async () => {
+    const failure = new Error('Sitemap unavailable');
+    const realtime = { scope: jest.fn((channel: string) => channel), publish: jest.fn().mockResolvedValue({}) };
+    const service = new EventPostCommitEffectsService(
+      {} as never,
+      { isEnabled: () => false } as never,
+      { refresh: jest.fn().mockRejectedValue(failure) } as never,
+      {} as never,
+      realtime as never,
+    );
+
+    await expect(
+      service.syncEvents(['event-1'], { throwOnSearchError: true, throwOnRealtimeError: true }),
+    ).rejects.toBe(failure);
+    expect(realtime.publish).toHaveBeenCalledWith('admin-workspace', expect.any(Object), { throwOnError: true });
+    expect(realtime.publish).toHaveBeenCalledWith('public-catalog-v2', expect.any(Object), { throwOnError: true });
+  });
+
+  it('retries schedule projections with current state when a concurrent deletion overtakes an index write', async () => {
+    const active = { ...eventRecord(), deletedAt: null };
+    const deleted = { ...active, deletedAt: new Date('2026-08-12T14:00:00.000Z') };
+    let current = active as typeof active | typeof deleted;
+    const typesense = {
+      isEnabled: () => true,
+      upsertEvent: jest.fn(async () => {
+        current = deleted;
+      }),
+      deleteEvent: jest.fn(),
+    };
+    const service = new EventPostCommitEffectsService(
+      { event: { findMany: jest.fn(async () => [current]) } } as never,
+      typesense as never,
+      { refresh: jest.fn() } as never,
+      { scheduleEvent: jest.fn() } as never,
+    );
+    const options = { throwOnSearchError: true, throwOnRealtimeError: true };
+
+    await expect(service.syncEvents(['event-1'], options)).rejects.toThrow('As atividades mudaram');
+    await expect(service.syncEvents(['event-1'], options)).resolves.toBeUndefined();
+    expect(typesense.upsertEvent).toHaveBeenCalledTimes(1);
+    expect(typesense.deleteEvent).toHaveBeenCalledWith('event-1', true);
+  });
+
   it('refreshes sitemap and both catalogs even when recovery has no row IDs', async () => {
     const sitemap = { refresh: jest.fn().mockResolvedValue([]) };
     const realtime = {
