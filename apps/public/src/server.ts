@@ -41,6 +41,9 @@ export function createPublicApp(
 ) {
   validateServerEnvironment();
   const app = express();
+  const indexFiles = ['index.html', 'index.csr.html'];
+  // Read the built shells once, keeping missing files isolated to their own routes.
+  const indexContents = Promise.allSettled(indexFiles.map((file) => readFile(join(browserDistFolder, file), 'utf8')));
   app.use((req, res, next) => {
     res.setHeader('Referrer-Policy', publicReferrerPolicy);
     if (req.path.startsWith('/app/') && shouldNoindexPublicPath(req.originalUrl.slice('/app/'.length))) {
@@ -120,23 +123,28 @@ export function createPublicApp(
     }),
   );
 
-  app.get(['/app/index.html', '/app/index.csr.html'], async (req, res, next) => {
-    try {
-      const html = await readFile(join(browserDistFolder, basename(req.path)), 'utf8');
-      await writeResponseToNodeResponse(
-        await applyCspToHtmlResponse(
-          new Response(html, {
-            headers: { 'Content-Type': 'text/html; charset=utf-8' },
-          }),
-          publicCspPolicy,
-          addTurnstileSiteKeyMeta,
-        ),
-        res,
-      );
-    } catch (error) {
-      next(error);
-    }
-  });
+  app.get(
+    indexFiles.map((file) => `/app/${file}`),
+    async (req, res, next) => {
+      try {
+        const index = indexFiles.indexOf(basename(req.path).toLowerCase());
+        const html = (await indexContents)[index];
+        if (html.status === 'rejected') throw html.reason;
+        await writeResponseToNodeResponse(
+          await applyCspToHtmlResponse(
+            new Response(html.value, {
+              headers: { 'Content-Type': 'text/html; charset=utf-8' },
+            }),
+            publicCspPolicy,
+            addTurnstileSiteKeyMeta,
+          ),
+          res,
+        );
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.use(
     '/app',

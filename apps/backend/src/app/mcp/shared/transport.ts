@@ -33,16 +33,19 @@ export async function handleMcpRequest(
   createServer: (execute: ExecuteMcpTool) => Promise<McpServer>,
   recordOutcome: (outcome: McpOperationOutcome) => Promise<void>,
 ): Promise<void> {
+  const [{ toNodeHandler }, { createMcpHandler }] = await Promise.all([
+    import('@modelcontextprotocol/node'),
+    import('@modelcontextprotocol/server'),
+  ]).catch(async (error: unknown) => {
+    await recordOutcome('FAILED');
+    throw error;
+  });
   let outcome: McpOperationOutcome = operation === 'unsupported' ? 'DENIED' : 'SUCCEEDED';
   let invoked = false;
   let completeTool: (() => void) | undefined;
   const toolCompleted = new Promise<void>((resolve) => {
     completeTool = resolve;
   });
-  const [{ toNodeHandler }, { createMcpHandler }] = await Promise.all([
-    import('@modelcontextprotocol/node'),
-    import('@modelcontextprotocol/server'),
-  ]);
   const handler = createMcpHandler(
     () =>
       createServer(async (work) => {

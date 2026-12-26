@@ -1,14 +1,18 @@
+import { use } from 'echarts/core';
+import { SVGRenderer } from 'echarts/renderers';
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import * as echarts from 'echarts';
+import * as echarts from '../../shared/admin-charts';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { AttendanceApiService } from '../../graphql/attendance-api.service';
 import { PermissionsService } from '../../permissions/permissions.service';
 import { AttendanceStatisticsPageComponent, timeWindowFromBrushEvent } from './attendance-statistics-page.component';
 import { createAttendanceStatisticsSnapshot } from './attendance-statistics-story.fixtures';
+
+use(SVGRenderer);
 
 describe('attendance statistics chart time selection', () => {
   it('turns the two brush pivots into inclusive minute boundaries', () => {

@@ -4,7 +4,6 @@ import { EventsService } from '../events/events.service';
 import { MergeCandidatesService } from '../merge-candidates/merge-candidates.service';
 import { PeopleService } from '../people/people.service';
 import { PlacePresetsService } from '../places/place-presets.service';
-import { CertificatesService } from '../certificates/certificates.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { ShellUiService } from './ui.service';
 
@@ -14,7 +13,6 @@ export class ShellService {
   private readonly eventsService = inject(EventsService);
   private readonly peopleService = inject(PeopleService);
   private readonly placePresetsService = inject(PlacePresetsService);
-  private readonly certificatesService = inject(CertificatesService);
   private readonly permissions = inject(PermissionsService);
   private readonly mergeCandidatesService = inject(MergeCandidatesService);
 
@@ -41,10 +39,6 @@ export class ShellService {
 
       if (this.permissions.canReadTab(WorkspacePermissionTab.People)) {
         loads.push(this.peopleService.searchPeople(''));
-      }
-
-      if (this.permissions.canReadTab(WorkspacePermissionTab.Certificates)) {
-        loads.push(this.certificatesService.loadInitialData());
       }
 
       if (this.permissions.canReadTab(WorkspacePermissionTab.MergeCandidates)) {

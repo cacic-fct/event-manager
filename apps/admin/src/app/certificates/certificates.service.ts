@@ -88,7 +88,7 @@ type CertificateFieldDefinition = {
   required: boolean;
   defaultValue: string;
 };
-type CertificateTemplatesLoadState = 'loading' | 'ready' | 'empty' | 'error';
+type CertificateTemplatesLoadState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 
 const LECTURER_EVENT_CATEGORY_FIELD = '__lecturerEventCategory';
 const MANUAL_CERTIFICATE_RECIPIENT_TYPES: readonly CertificateIssuedToOption[] = ['OTHER', 'SPORTS_ORGANIZER'];
@@ -160,7 +160,7 @@ export class CertificatesService {
   readonly targetSearchLoading = signal(false);
   private readonly selectedCertificateTarget = signal<IssuableTarget | null>(null);
   readonly certificateTemplates = signal<CertificateTemplate[]>([]);
-  readonly certificateTemplatesLoadState = signal<CertificateTemplatesLoadState>('loading');
+  readonly certificateTemplatesLoadState = signal<CertificateTemplatesLoadState>('idle');
   readonly certificateConfigs = signal<CertificateConfig[]>([]);
   readonly certificateConfigsPagination = createWorkspaceListPagination();
   readonly selectedCertificateConfig = signal<CertificateConfig | null>(null);
@@ -244,10 +244,6 @@ export class CertificatesService {
     });
     this.folderForm.valueChanges.subscribe(() => this.editorRevision.update((revision) => revision + 1));
     this.captureEditorBaseline();
-  }
-
-  async loadInitialData(): Promise<void> {
-    await Promise.all([this.loadCertificateTemplates(), this.searchTargets()]);
   }
 
   isStandaloneScope(): boolean {

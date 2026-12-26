@@ -1,7 +1,9 @@
 // Run after bunx nx build public. Compare the production fast path with Angular's own responses.
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { createServer, get } from 'node:http';
-import { registerHooks } from 'node:module';
+import { registerHooks, syncBuiltinESMExports } from 'node:module';
+import { basename } from 'node:path';
 import { test } from 'node:test';
 import manifest from '../dist/apps/public/server/angular-app-manifest.mjs';
 
@@ -72,4 +74,44 @@ test('production serves static HTML, redirects and the sitemap before loading An
   for (const [path, response] of responses) {
     assert.deepEqual(response, await request(reference, path), path);
   }
+});
+
+test('Angular middleware delegates requests skipped by SSR', async (context) => {
+  const { reqHandler } = await import('../dist/apps/public/server/server.mjs');
+  const port = await listen((req, res) => {
+    reqHandler(req, res, (error) => {
+      res.statusCode = error ? 500 : 204;
+      res.end();
+    }).catch(() => {
+      res.statusCode = 500;
+      res.end();
+    });
+  }, context);
+
+  assert.equal((await request(port, '/.well-known/appspecific/com.chrome.devtools.json')).status, 204);
+});
+
+test('explicit index routes reuse the built shells across requests', async (context) => {
+  const readFile = fs.readFile;
+  const shellReads = [];
+  context.mock.method(fs, 'readFile', (file, ...args) => {
+    if (typeof file === 'string' && /\/browser\/index(?:\.csr)?\.html$/.test(file)) shellReads.push(basename(file));
+    return readFile(file, ...args);
+  });
+  syncBuiltinESMExports();
+  context.after(() => {
+    context.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+
+  const { reqHandler } = await import('../dist/apps/public/server/runtime.mjs?shell-reads');
+  const port = await listen(reqHandler, context);
+  for (const path of ['/app/index.html', '/app/index.csr.html']) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await request(port, path);
+      assert.equal(response.status, 200, path);
+      assert.match(response.body, /ngCspNonce="NONCE"/);
+    }
+  }
+  assert.deepEqual(shellReads.sort(), ['index.csr.html', 'index.html']);
 });

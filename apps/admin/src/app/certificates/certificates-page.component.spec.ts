@@ -65,6 +65,7 @@ describe('CertificatesPageComponent', () => {
   });
 
   it('loads route target and config selection through the workspace boundary', () => {
+    expect(workspace.loadCertificateTemplates).toHaveBeenCalledOnce();
     expect(workspace.selectTargetByRoute).toHaveBeenCalledWith('event', 'event-1', 'config-1');
   });
 
@@ -193,6 +194,8 @@ function workspaceStub() {
     issuableEventGroups: signal([eventGroup]),
     issuableMajorEvents: signal([majorEvent]),
     targetFiltersForm: formBuilder.nonNullable.group({ scope: ['EVENT'], query: [''] }),
+    certificateTemplatesLoadState: signal('idle'),
+    loadCertificateTemplates: vi.fn(),
     selectTargetByRoute: vi.fn(() => Promise.resolve()),
     startNewFolder: vi.fn(),
     cancelFolderEdit: vi.fn(),

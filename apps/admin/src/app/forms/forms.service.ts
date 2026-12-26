@@ -2,7 +2,7 @@ import type { EventTargetSelection } from '../shared/event-target-picker.compone
 import { isPlatformBrowser } from '@angular/common';
 import { DestroyRef, PLATFORM_ID, Service, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, FormControl, Validators } from '@angular/forms';
+import { FormBuilder, Validators } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
@@ -105,7 +105,6 @@ type FormEditorState = {
 @Service()
 export class FormsService {
   private readonly singleImageCache = new WeakMap<FormImage, readonly FormImage[]>();
-  private readonly imageTextControls = new Map<string, FormControl<string>>();
   private readonly api = inject(EventFormApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly eventApi = inject(EventApiService);
@@ -724,24 +723,10 @@ export class FormsService {
     }
   }
 
-  imageTextControl(image: FormImage, key: 'altText' | 'caption'): FormControl<string> {
-    const cacheKey = `${image.id}:${key}`;
-    const expectedValue = image[key] ?? '';
-    const cached = this.imageTextControls.get(cacheKey);
-    if (cached) {
-      if (cached.value !== expectedValue) {
-        cached.setValue(expectedValue, { emitEvent: false });
-      }
-      return cached;
-    }
-    const control = new FormControl(expectedValue, { nonNullable: true });
-    control.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
-      this.descriptionImages.update((images) =>
-        images.map((item) => (item.id === image.id ? { ...item, [key]: value || undefined } : item)),
-      );
-    });
-    this.imageTextControls.set(cacheKey, control);
-    return control;
+  updateImageText(imageId: string, key: 'altText' | 'caption', value: string): void {
+    this.descriptionImages.update((images) =>
+      images.map((item) => (item.id === imageId ? { ...item, [key]: value || undefined } : item)),
+    );
   }
 
   singleImage(image: FormImage): readonly FormImage[] {
@@ -1090,34 +1075,24 @@ export class FormsService {
   }
 
   private captureEditorState(): FormEditorState {
-    const value = this.form.getRawValue();
-    return this.cloneEditorState({
-      formValue: {
-        id: value.id,
-        name: value.name,
-        description: value.description,
-        ownerType: value.ownerType,
-        ownerEventId: value.ownerEventId,
-        ownerMajorEventId: value.ownerMajorEventId,
-        sigilo: value.sigilo,
-        responseMode: value.responseMode,
-        resultsPublic: value.resultsPublic,
-        resultsLive: value.resultsLive,
-        allowResponseEdits: value.allowResponseEdits,
-        scheduledPublishAt: value.scheduledPublishAt,
-      },
+    return this.cloneEditorState(this.currentEditorState());
+  }
+
+  private currentEditorState(): FormEditorState {
+    return {
+      formValue: this.form.getRawValue(),
       elements: this.elements(),
       descriptionImages: this.descriptionImages(),
       links: this.links(),
       ownerTargetSummary: this.ownerTargetSummary(),
-    });
+    };
   }
 
   private cloneEditorState(state: FormEditorState): FormEditorState {
     return JSON.parse(JSON.stringify(state)) as FormEditorState;
   }
 
-  private editorStateSignature(state = this.captureEditorState()): string {
+  private editorStateSignature(state = this.currentEditorState()): string {
     return JSON.stringify({
       ownerType: state.formValue.ownerType,
       scheduledPublishAt: state.formValue.scheduledPublishAt,
@@ -1140,7 +1115,7 @@ export class FormsService {
   }
 
   private setSavedEditorBaseline(state = this.captureEditorState()): void {
-    this.savedEditorState = this.cloneEditorState(state);
+    this.savedEditorState = state;
     this.savedEditorSnapshot.set(this.editorStateSignature(this.savedEditorState));
     this.form.markAsPristine();
   }

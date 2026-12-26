@@ -50,6 +50,8 @@ for (const appName of ['public', 'admin']) {
         join: path.join,
         basename: path.basename,
         browserDistFolder: '/test/browser',
+        indexFiles: ['index.html', 'index.csr.html'],
+        indexContents: Promise.resolve([{ status: 'fulfilled', value: '<html></html>' }]),
         applyCspToHtmlResponse: async (response) => response,
         publicCspPolicy: {},
         adminCspPolicy: {},

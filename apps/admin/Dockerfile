@@ -27,7 +27,7 @@ ENV NODE_ENV=production \
   PORT=4000
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
-COPY --from=builder --chown=app:app /workspace/dist/apps/admin ./
+COPY --from=builder --chown=app:app --exclude=server/*.map /workspace/dist/apps/admin/ ./
 USER app
 EXPOSE 4000
 CMD ["node", "server/server.mjs"]

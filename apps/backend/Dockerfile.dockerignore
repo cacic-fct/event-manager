@@ -22,6 +22,11 @@ tools/evcomp-import
 apps/*
 !apps/backend
 !apps/backend/**
+# Match tsconfig.app.json so Nx excludes test-only imports from the runtime manifest.
+apps/backend/src/**/*.spec.ts
+apps/backend/src/**/*.test.ts
+apps/backend/src/**/*.fixtures.ts
+apps/backend/src/**/*.spec-support.ts
 !libs
 !libs/**
 !certificate-templates

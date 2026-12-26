@@ -4,6 +4,9 @@ import {
   isMainModule,
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+type StandaloneMiddleware = (req: IncomingMessage, res: ServerResponse, next?: (error?: unknown) => void) => void;
 
 export const angularApp = new AngularNodeAppEngine({
   allowedHosts: ['eventos.cacic.com.br'],
@@ -28,10 +31,11 @@ async function createStandaloneApp() {
 }
 
 let standalone: ReturnType<typeof createStandaloneApp> | undefined;
-export const reqHandler = createNodeRequestHandler(async (req, res) => {
+export const reqHandler = createNodeRequestHandler(async (req, res, next?) => {
   standalone ??= createStandaloneApp();
-  const app = await standalone;
-  app(req, res);
+  // Express accepts a continuation at runtime for raw Node requests too.
+  const app: StandaloneMiddleware = await standalone;
+  app(req, res, next);
 });
 
 if (isMainModule(import.meta.url)) {

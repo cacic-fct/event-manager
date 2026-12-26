@@ -80,6 +80,9 @@ export class CertificatesPageComponent {
   protected readonly showGenericTargetPicker = computed(() => !this.inWorkspaceShell && !this.isStandalonePage());
 
   constructor() {
+    if (this.workspace.certificateTemplatesLoadState() === 'idle') {
+      void this.workspace.loadCertificateTemplates();
+    }
     effect((onCleanup) => {
       const configId = this.workspace.selectedCertificateConfig()?.id;
       untracked(() => this.workspace.resetIssuanceState());

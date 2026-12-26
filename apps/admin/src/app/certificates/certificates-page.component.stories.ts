@@ -48,7 +48,7 @@ function standaloneCertificateRoute() {
 
 function initializeStandaloneFolderStory(): Promise<void> {
   const certificates = inject(CertificatesService);
-  return certificates.loadInitialData().then(() => certificates.selectTargetByRoute(null, null, null));
+  return certificates.loadCertificateTemplates().then(() => certificates.selectTargetByRoute(null, null, null));
 }
 
 interface CertificatesPageStoryArgs extends CertificateTemplatesStoryOptions {

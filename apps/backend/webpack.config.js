@@ -34,6 +34,8 @@ module.exports = {
       optimization: false,
       outputHashing: 'none',
       generatePackageJson: true,
+      // Certificate assets, migration tooling and compiler helpers load outside the import graph.
+      runtimeDependencies: ['@fontsource-variable/inter', 'dotenv', 'prisma', 'tslib'],
       sourceMap: true,
     }),
   ],
