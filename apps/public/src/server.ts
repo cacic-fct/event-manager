@@ -42,8 +42,7 @@ export function createPublicApp(
   validateServerEnvironment();
   const app = express();
   const indexFiles = ['index.html', 'index.csr.html'];
-  // Read the built shells once, keeping missing files isolated to their own routes.
-  const indexContents = Promise.allSettled(indexFiles.map((file) => readFile(join(browserDistFolder, file), 'utf8')));
+  const readShells = indexFiles.map((file) => cacheHtmlShell(join(browserDistFolder, file)));
   app.use((req, res, next) => {
     res.setHeader('Referrer-Policy', publicReferrerPolicy);
     if (req.path.startsWith('/app/') && shouldNoindexPublicPath(req.originalUrl.slice('/app/'.length))) {
@@ -128,11 +127,10 @@ export function createPublicApp(
     async (req, res, next) => {
       try {
         const index = indexFiles.indexOf(basename(req.path).toLowerCase());
-        const html = (await indexContents)[index];
-        if (html.status === 'rejected') throw html.reason;
+        const html = await readShells[index]();
         await writeResponseToNodeResponse(
           await applyCspToHtmlResponse(
-            new Response(html.value, {
+            new Response(html, {
               headers: { 'Content-Type': 'text/html; charset=utf-8' },
             }),
             publicCspPolicy,
@@ -219,6 +217,23 @@ export function createPublicApp(
   });
 
   return app;
+}
+
+function cacheHtmlShell(path: string): () => Promise<string> {
+  let contents: Promise<string> | undefined;
+  const read = () => {
+    if (!contents) {
+      contents = readFile(path, 'utf8');
+      // An unsuccessful preload must not prevent the route from recovering.
+      void contents.catch(() => {
+        contents = undefined;
+      });
+    }
+    return contents;
+  };
+
+  void read();
+  return read;
 }
 
 export function buildStaticSitemap(routes: string[]): string {

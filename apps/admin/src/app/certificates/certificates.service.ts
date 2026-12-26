@@ -225,10 +225,10 @@ export class CertificatesService {
     required(path.issuedTo);
   });
   private readonly editorRevision = signal(0);
-  private readonly editorBaseline = signal('');
+  private readonly editorBaseline = signal<ReturnType<CertificatesService['editorSnapshot']> | null>(null);
   readonly unsavedChanges = computed(() => {
     this.editorRevision();
-    return this.editorBaseline() !== this.editorSignature();
+    return JSON.stringify(this.editorBaseline()) !== JSON.stringify(this.editorSnapshot());
   });
 
   constructor() {
@@ -294,7 +294,6 @@ export class CertificatesService {
   }
 
   async loadCertificateTemplates(): Promise<void> {
-    const hadUnsavedChanges = this.unsavedChanges();
     this.certificateTemplatesLoadState.set('loading');
     try {
       const templates = await firstValueFrom(
@@ -310,22 +309,33 @@ export class CertificatesService {
       this.certificateTemplatesLoadState.set('error');
     }
 
-    const selectedTemplateId = this.certificateConfigModel().certificateTemplateId;
-    if (!selectedTemplateId && this.certificateTemplates().length > 0) {
-      this.certificateConfigForm().reset({
-        ...this.certificateConfigModel(),
-        certificateTemplateId: this.certificateTemplates()[0].id,
-      });
-      this.syncCertificateFieldsForm(this.certificateFieldValuesJson, this.certificateTemplates()[0].id);
-      if (!hadUnsavedChanges) {
-        this.captureEditorBaseline();
-      }
-      return;
-    }
+    const config = this.certificateConfigModel();
+    const templateId = config.certificateTemplateId || this.certificateTemplates()[0]?.id;
+    const template = this.selectedCertificateTemplate(templateId);
+    if (!template) return;
 
-    this.syncCertificateFieldsForm(this.certificateFieldValuesJson, selectedTemplateId);
-    if (!hadUnsavedChanges) {
+    const definitions = this.parseCertificateFieldDefinitions(template);
+    const fields = this.certificateFieldValues(definitions, this.certificateFieldValuesJson);
+    const baseline = this.editorBaseline();
+    const hasUnsavedChanges = this.unsavedChanges();
+    this.certificateFieldDefinitions.set(definitions);
+    this.certificateConfigModel.set({
+      ...config,
+      certificateTemplateId: template.id,
+      certificateFields: hasUnsavedChanges ? { ...fields, ...config.certificateFields } : fields,
+    });
+    if (!hasUnsavedChanges) {
       this.captureEditorBaseline();
+    } else if (baseline && baseline.config.certificateTemplateId === config.certificateTemplateId) {
+      // Apply the same catalog defaults to the saved snapshot without copying draft edits.
+      this.editorBaseline.set({
+        ...baseline,
+        config: {
+          ...baseline.config,
+          certificateTemplateId: template.id,
+          certificateFields: { ...fields, ...baseline.config.certificateFields },
+        },
+      });
     }
   }
 
@@ -1478,15 +1488,15 @@ export class CertificatesService {
     );
   }
 
-  private editorSignature(): string {
-    return JSON.stringify({
+  private editorSnapshot() {
+    return {
       folder: this.folderForm.getRawValue(),
       config: this.certificateConfigModel(),
-    });
+    };
   }
 
   private captureEditorBaseline(): void {
-    this.editorBaseline.set(this.editorSignature());
+    this.editorBaseline.set(this.editorSnapshot());
     // Silent reactive-form resets still need to invalidate the dirty-state computation.
     this.editorRevision.update((revision) => revision + 1);
   }
@@ -1496,19 +1506,22 @@ export class CertificatesService {
     templateId = this.certificateConfigModel().certificateTemplateId,
   ): void {
     const definitions = this.parseCertificateFieldDefinitions(this.selectedCertificateTemplate(templateId));
+    this.certificateFieldDefinitions.set(definitions);
+    this.certificateConfigModel.update((model) => ({
+      ...model,
+      certificateFields: this.certificateFieldValues(definitions, existingFieldsJson),
+    }));
+  }
+
+  private certificateFieldValues(definitions: CertificateFieldDefinition[], existingFieldsJson?: string | null) {
     const existingFields = this.parseCertificateFields(existingFieldsJson);
     const certificateFields: Record<string, string> = {};
-    this.certificateFieldDefinitions.set(definitions);
 
     for (const definition of definitions) {
       certificateFields[definition.key] = existingFields[definition.key] ?? definition.defaultValue;
     }
 
-    // Update the model directly to sync the nested fields
-    this.certificateConfigModel.update((model) => ({
-      ...model,
-      certificateFields,
-    }));
+    return certificateFields;
   }
 
   certificateField(key: string) {

@@ -51,7 +51,7 @@ for (const appName of ['public', 'admin']) {
         basename: path.basename,
         browserDistFolder: '/test/browser',
         indexFiles: ['index.html', 'index.csr.html'],
-        indexContents: Promise.resolve([{ status: 'fulfilled', value: '<html></html>' }]),
+        readShells: [async () => '<html></html>'],
         applyCspToHtmlResponse: async (response) => response,
         publicCspPolicy: {},
         adminCspPolicy: {},

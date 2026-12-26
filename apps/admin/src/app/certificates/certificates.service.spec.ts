@@ -456,6 +456,51 @@ describe('CertificatesService', () => {
     expect(service.certificateOperationsEnabled()).toBe(true);
   });
 
+  it('hydrates an existing configuration without marking edits made during the initial load as saved', async () => {
+    api.listCertificateTemplates.mockReturnValueOnce(of([]));
+    await service.loadCertificateTemplates();
+    const config = createAdminCertificateConfig(
+      { certificateFieldsJson: '{"top-text":"Texto salvo"}' },
+      certificateTemplate,
+    );
+    service.selectCertificateConfig(config);
+    const templates = new Subject<(typeof certificateTemplate)[]>();
+    api.listCertificateTemplates.mockReturnValueOnce(templates);
+
+    const loading = service.loadCertificateTemplates();
+    service.certificateConfigForm.name().value.set('Nome editado');
+    templates.next([certificateTemplate]);
+    await loading;
+
+    expect(service.certificateOperationsEnabled()).toBe(true);
+    expect(service.certificateConfigForm.name().value()).toBe('Nome editado');
+    expect(service.certificateField('top-text')?.().value()).toBe('Texto salvo');
+    expect(service.unsavedChanges()).toBe(true);
+    service.certificateConfigForm.name().value.set(config.name);
+    expect(service.unsavedChanges()).toBe(false);
+  });
+
+  it('preserves edits made before and during a failed template refresh and retry', async () => {
+    const config = createAdminCertificateConfig({}, certificateTemplate);
+    service.selectCertificateConfig(config);
+    service.certificateConfigForm.name().value.set('Nome editado');
+    const templates = new Subject<(typeof certificateTemplate)[]>();
+    api.listCertificateTemplates.mockReturnValueOnce(templates);
+
+    const loading = service.loadCertificateTemplates();
+    service.certificateField('top-text')?.().value.set('Texto editado');
+    templates.error(new Error('registry unavailable'));
+    await loading;
+    expect(service.certificateOperationsEnabled()).toBe(false);
+    expect(service.certificateField('top-text')?.().value()).toBe('Texto editado');
+    await service.loadCertificateTemplates();
+
+    expect(service.certificateOperationsEnabled()).toBe(true);
+    expect(service.certificateConfigForm.name().value()).toBe('Nome editado');
+    expect(service.certificateField('top-text')?.().value()).toBe('Texto editado');
+    expect(service.unsavedChanges()).toBe(true);
+  });
+
   it('searches certificate targets as the query changes', async () => {
     vi.useFakeTimers();
     api.listCertificateIssuableEvents.mockReturnValueOnce(of([createAdminEvent({ id: 'event-1', name: 'Aula' })]));

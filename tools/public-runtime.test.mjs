@@ -14,9 +14,9 @@ async function listen(handler, context) {
   return server.address().port;
 }
 
-function request(port, path, headers = {}) {
+function request(port, path, headers = {}, signal = undefined) {
   return new Promise((resolve, reject) => {
-    const options = { host: '127.0.0.1', port, path, headers: { host: 'eventos.cacic.com.br', ...headers } };
+    const options = { host: '127.0.0.1', port, path, headers: { host: 'eventos.cacic.com.br', ...headers }, signal };
     get(options, (response) => {
       let body = '';
       response.setEncoding('utf8');
@@ -114,4 +114,33 @@ test('explicit index routes reuse the built shells across requests', async (cont
     }
   }
   assert.deepEqual(shellReads.sort(), ['index.csr.html', 'index.html']);
+});
+
+test('an unavailable shell recovers independently of the other shell', async (context) => {
+  const readFile = fs.readFile;
+  const csrRead = Promise.withResolvers();
+  let indexReads = 0;
+  context.mock.method(fs, 'readFile', async (file, ...args) => {
+    if (typeof file === 'string' && file.endsWith('/browser/index.csr.html')) await csrRead.promise;
+    if (typeof file === 'string' && file.endsWith('/browser/index.html') && ++indexReads === 1) {
+      throw new Error('Fixture shell temporarily unavailable');
+    }
+    return readFile(file, ...args);
+  });
+  syncBuiltinESMExports();
+  context.after(() => {
+    csrRead.resolve();
+    context.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+
+  const { reqHandler } = await import('../dist/apps/public/server/runtime.mjs?shell-recovery');
+  const port = await listen(reqHandler, context);
+  const response = await request(port, '/app/index.html', {}, AbortSignal.timeout(5000));
+  assert.equal(response.status, 200);
+  assert.match(response.body, /ngCspNonce="NONCE"/);
+  assert.equal(indexReads, 2);
+
+  csrRead.resolve();
+  assert.equal((await request(port, '/app/index.csr.html')).status, 200);
 });
