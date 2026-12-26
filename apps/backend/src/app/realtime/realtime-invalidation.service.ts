@@ -1,6 +1,7 @@
-import { Injectable, Logger, type MessageEvent, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, type MessageEvent, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
 import { EMPTY, interval, map, merge, Observable, Subject, share, takeUntil } from 'rxjs';
+import { REALTIME_REDIS } from '../redis/redis.provider';
 import { SseReplayService } from './sse-replay.service';
 
 const REALTIME_INVALIDATION_REDIS_CHANNEL = 'realtime:invalidation:v1';
@@ -39,6 +40,7 @@ export class RealtimeInvalidationService implements OnModuleInit, OnModuleDestro
   constructor(
     private readonly redis: Redis,
     private readonly replay: SseReplayService,
+    @Inject(REALTIME_REDIS) private readonly publisher: Redis = redis,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -143,24 +145,27 @@ export class RealtimeInvalidationService implements OnModuleInit, OnModuleDestro
     });
   }
 
-  async publish(scope: string, data: object): Promise<MessageEvent> {
+  async publish(
+    scope: string,
+    data: object,
+    options?: { type?: string; throwOnError?: boolean },
+  ): Promise<MessageEvent> {
+    const outgoing: MessageEvent = { data, retry: DEFAULT_RETRY_MS };
+    if (options?.type) outgoing.type = options.type;
     let event: MessageEvent;
     try {
-      event = await this.replay.record(scope, {
-        data,
-        retry: DEFAULT_RETRY_MS,
-      });
+      event = await this.replay.record(scope, outgoing);
     } catch (error: unknown) {
       this.logger.warn(
         `Realtime invalidation replay recording failed for scope ${scope}; delivering locally without a replay cursor.`,
         error instanceof Error ? error.stack : String(error),
       );
-      event = { data, retry: DEFAULT_RETRY_MS };
-      this.deliverLocally(scope, event);
-      return event;
+      this.deliverLocally(scope, outgoing);
+      if (options?.throwOnError) throw error;
+      return outgoing;
     }
 
-    const publisher = this.redis as RedisWithRealtimeSupport;
+    const publisher = this.publisher as RedisWithRealtimeSupport;
     if (typeof publisher.publish !== 'function') {
       this.deliverLocally(scope, event);
       return event;
@@ -185,6 +190,7 @@ export class RealtimeInvalidationService implements OnModuleInit, OnModuleDestro
         error instanceof Error ? error.stack : String(error),
       );
       this.deliverLocally(scope, event);
+      if (options?.throwOnError) throw error;
     }
 
     return event;

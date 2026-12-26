@@ -135,6 +135,7 @@ export type MovedRelationsSnapshot = {
   insertedAttendanceEventIds: string[];
   insertedLectureEventIds: string[];
   movedEventSubscriptionIds: string[];
+  movedCancellationEventIds?: string[];
   movedEventInterestIds?: string[];
   retiredEventInterestIds?: string[];
   movedEventGroupSubscriptionIds: string[];

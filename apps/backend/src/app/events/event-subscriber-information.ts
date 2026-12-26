@@ -2,9 +2,29 @@ import { type Prisma } from '@prisma/client';
 import { ACTIVE_MAJOR_EVENT_REGISTRATION_STATUSES } from './attendance-eligibility';
 
 export const EVENT_INFORMATION_QUEUE = 'event-subscriber-information';
+export const EVENT_SCHEDULE_QUEUE = 'event-schedule-change';
 export interface EventInformationJob {
+  change?: 'RESCHEDULED' | 'CANCELED';
   eventId: string;
   revision: string;
+}
+
+export function recordScheduleNotification(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  revision: Date,
+  canceled: boolean,
+  projections?: { projectionEventIds: string[]; formIds: string[] },
+) {
+  return tx.eventScheduleDeliveryOutbox.create({
+    data: {
+      eventId,
+      revision,
+      canceled,
+      projectionEventIds: [eventId],
+      ...(projections && { ...projections, recipientSnapshot: true }),
+    },
+  });
 }
 
 /** Direct/group registrations and selected/automatic major-event registrations share this access rule. */

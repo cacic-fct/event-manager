@@ -209,6 +209,25 @@ export class CurrentUserMajorEventSubscriptionService {
     return selected.map((event) => event.id);
   }
 
+  remainingRankedDesiredCounts(
+    desired: RankedDesiredCounts,
+    policy: PriceTierEventPolicy,
+    preserved: ReadonlyArray<{ type: string }>,
+  ): RankedDesiredCounts {
+    const counts = this.countEventsByCategory(preserved);
+    const remaining = (requested: number, limit: number | null, retained: number) =>
+      limit === null ? requested : Math.min(requested, Math.max(0, limit - retained));
+    return {
+      desiredCourses: remaining(desired.desiredCourses, policy.maxCoursesPerAttendee, counts.course),
+      desiredLectures: remaining(desired.desiredLectures, policy.maxLecturesPerAttendee, counts.lecture),
+      desiredUncategorized: remaining(
+        desired.desiredUncategorized,
+        policy.maxUncategorizedPerAttendee,
+        counts.uncategorized,
+      ),
+    };
+  }
+
   ensureMajorEventSubscriptionWindowOpen(majorEvent: MajorEventBaseRecord): void {
     const now = new Date();
     if (majorEvent.subscriptionStartDate && now < majorEvent.subscriptionStartDate) {
@@ -927,7 +946,7 @@ export class CurrentUserMajorEventSubscriptionService {
     };
   }
 
-  private countEventsByCategory(events: RankedEventLike[]): Record<RankedCategory, number> {
+  private countEventsByCategory(events: ReadonlyArray<{ type: string }>): Record<RankedCategory, number> {
     return events.reduce(
       (counts, event) => {
         counts[this.getEventCategory(event)] += 1;
@@ -941,7 +960,7 @@ export class CurrentUserMajorEventSubscriptionService {
     );
   }
 
-  private getEventCategory(event: RankedEventLike): RankedCategory {
+  private getEventCategory(event: { type: string }): RankedCategory {
     if (event.type === EventType.MINICURSO) {
       return 'course';
     }

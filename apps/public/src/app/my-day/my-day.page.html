@@ -132,10 +132,10 @@
       </div>
     </article>
   </section>
-  } @if (visibleAttention().length || day.weather.length) {
+  } @if (visibleAttention().length || day.weather.length || day.changes?.length) {
   <section class="attention-section" aria-labelledby="attention-heading">
     <h2 id="attention-heading">Atenção</h2>
-    @if (visibleAttention().length) {
+    @if (visibleAttention().length || day.changes?.length) {
     <div class="attention-list">
       @for (item of visibleAttention(); track item.id) {
       <a class="attention-row" [routerLink]="link(item.route)">
@@ -146,6 +146,23 @@
           ><strong>{{ item.title }}</strong><small>{{ attentionDescription(item) }}</small></span
         >
         <mat-icon aria-hidden="true">chevron_right</mat-icon>
+      </a>
+      } @for (change of day.changes; track change.event.id) {
+      <a
+        class="attention-row"
+        [routerLink]="state.offline ? null : '/schedule-changes'"
+        [queryParams]="{atividade: change.event.id}">
+        <span class="attention-icon">
+          <lib-twemoji [emoji]="change.event.emoji || '📅'" aria-hidden="true" />
+        </span>
+        <span class="attention-copy">
+          <strong>{{ changeLabels[change.kind] }}</strong>
+          <small>{{ change.event.name }}</small>
+          @if (change.event.startDate) {
+          <small>{{ change.event.startDate | date:'EEE, d MMM, HH:mm' }} {{ change.event.locationName }}</small>
+          }
+        </span>
+        @if (!state.offline) { <mat-icon aria-hidden="true">chevron_right</mat-icon> }
       </a>
       }
     </div>
@@ -170,7 +187,7 @@
         <span class="later-copy">
           <strong>{{ event.name }}</strong>
           <small>
-            {{ event.startDate | date: 'HH:mm' }}–{{ event.endDate | date: 'HH:mm' }} @if (event.locationDescription) {
+            {{ event.startDate | date: 'HH:mm' }}-{{ event.endDate | date: 'HH:mm' }} @if (event.locationDescription) {
             <br />{{ event.locationDescription }} }
           </small>
         </span>
@@ -179,7 +196,8 @@
       }
     </div>
   </section>
-  } @if (!day.currentEvent && !day.nextEvent && day.laterEvents.length === 0 && visibleAttention().length === 0) {
+  } @if (!day.currentEvent && !day.nextEvent && day.laterEvents.length === 0 && visibleAttention().length === 0 &&
+  !day.changes?.length) {
   <section class="empty-state" aria-live="polite">
     <mat-icon aria-hidden="true">event_available</mat-icon>
     <h2>Nada marcado para este dia</h2>

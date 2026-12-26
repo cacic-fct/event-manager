@@ -1,3 +1,4 @@
+import { activeParents, scheduleChanges } from '../recovery/changes';
 import { formatEventLocation } from '@cacic-fct/shared-utils';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { SubscriptionStatus } from '@prisma/client';
@@ -60,16 +61,16 @@ export class CurrentUserMyDayService {
     }
 
     const associatedWhere = currentUserAssociatedEventWhere(person.id, user?.id ?? authenticatedUser.sub, generatedAt);
-    const [availableEventCount, events, pendingActions] = await Promise.all([
+    const [availableEventCount, events, pendingActions, changes] = await Promise.all([
       this.prisma.event.count({
         where: {
-          AND: [PUBLIC_EVENT_WHERE, associatedWhere],
+          AND: [PUBLIC_EVENT_WHERE, activeParents, associatedWhere],
           endDate: { gte: minimumBounds.start },
         },
       }),
       this.prisma.event.findMany({
         where: {
-          AND: [PUBLIC_EVENT_WHERE, associatedWhere],
+          AND: [PUBLIC_EVENT_WHERE, activeParents, associatedWhere],
           startDate: { lte: selectedBounds.end },
           endDate: { gte: selectedBounds.start },
         },
@@ -77,15 +78,17 @@ export class CurrentUserMyDayService {
         orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
       }),
       this.loadPendingActions(person.id, minimumBounds.start),
+      scheduleChanges(this.prisma, person.id, generatedAt, user?.id),
     ]);
 
-    const hasContent = availableEventCount > 0 || pendingActions.length > 0;
+    const hasContent = availableEventCount > 0 || pendingActions.length > 0 || changes.length > 0;
     if (events.length === 0) {
       return {
         generatedAt,
         selectedDate: normalizedDate,
         minimumDate,
         hasContent,
+        changes,
         currentEvent: null,
         nextEvent: null,
         laterEvents: [],
@@ -124,6 +127,7 @@ export class CurrentUserMyDayService {
       selectedDate: normalizedDate,
       minimumDate,
       hasContent,
+      changes,
       currentEvent: timeline.currentIndex >= 0 ? viewModels[timeline.currentIndex] : null,
       nextEvent: timeline.nextIndex >= 0 ? viewModels[timeline.nextIndex] : null,
       laterEvents: timeline.laterIndexes.map((index) => viewModels[index]),
@@ -464,6 +468,7 @@ export class CurrentUserMyDayService {
       selectedDate,
       minimumDate,
       hasContent: false,
+      changes: [],
       currentEvent: null,
       nextEvent: null,
       laterEvents: [],

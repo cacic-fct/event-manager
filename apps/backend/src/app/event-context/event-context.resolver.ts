@@ -23,6 +23,7 @@ export class EventContextResolver {
     @Args('startDateUntil', { type: () => Date, nullable: true }) startDateUntil?: Date,
     @Args('isInGroup', { type: () => Boolean, nullable: true }) isInGroup?: boolean,
     @Args('isInMajorEvent', { type: () => Boolean, nullable: true }) isInMajorEvent?: boolean,
+    @Args('includeCanceled', { type: () => Boolean, nullable: true }) includeCanceled?: boolean,
   ): Promise<AdminEventContextPage> {
     return this.eventContext.getPage(context, {
       parentKind,
@@ -35,6 +36,7 @@ export class EventContextResolver {
       startDateUntil,
       isInGroup,
       isInMajorEvent,
+      ...(includeCanceled ? { includeCanceled } : {}),
     });
   }
 }

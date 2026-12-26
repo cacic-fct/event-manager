@@ -21,6 +21,7 @@ import {
 } from './subscription-flow.models';
 
 export interface SubscriptionReviewDialogData {
+  recovery?: boolean;
   majorEvent?: PublicMajorEvent;
   event?: PublicEvent;
   events: PublicEvent[];

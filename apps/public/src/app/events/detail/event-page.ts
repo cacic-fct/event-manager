@@ -1,3 +1,4 @@
+import { recoveryParams, ScheduleSwitchService } from '../../my-day/schedule-switch';
 import { CacicProductAnalyticsService } from '@cacic-fct/shared-angular';
 import { EventDetailTabs } from '../../shared/event-detail-tabs';
 import { DatePipe, isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
@@ -180,6 +181,8 @@ export class Event {
   private readonly prizeDrawsApi = inject(PublicPrizeDrawApiService);
   private readonly catalogRealtime = inject(RealtimeInvalidationService);
   private readonly route = inject(ActivatedRoute);
+  readonly recovery = recoveryParams(this.route);
+  private readonly switches = inject(ScheduleSwitchService);
   private readonly routeErrors = inject(RouteErrorService);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
@@ -513,6 +516,7 @@ export class Event {
       SubscriptionReviewDialogResult
     >(SubscriptionReviewDialog, {
       data: {
+        ...(this.recovery() ? { recovery: true } : {}),
         event: currentState.data.event,
         events: nextFlow.events,
         forms: nextFlow.forms,
@@ -548,8 +552,21 @@ export class Event {
     }
 
     this.isSubscribing.set(true);
-    const request =
-      formAnswers.length === 0 && !this.requiresImageLicenseAgreement(data)
+    const recovery = this.recovery();
+    const request = recovery
+      ? this.switches
+          .reviewStandalone(recovery.fromEventId, data.event.id)
+          .pipe(
+            switchMap((review) =>
+              this.api.subscribeToEvent(
+                data.event.id,
+                this.toSubmitFormResponses(formAnswers),
+                imageLicenseAgreementAccepted,
+                { fromEventId: recovery.fromEventId, reviewRevision: review.revision },
+              ),
+            ),
+          )
+      : formAnswers.length === 0 && !this.requiresImageLicenseAgreement(data)
         ? this.api.subscribeToEvent(data.event.id)
         : this.api.subscribeToEvent(
             data.event.id,
@@ -565,6 +582,12 @@ export class Event {
         next: () => {
           this.subscriptionFormFlow.set(null);
           this.subscriptionFlowDraft.set(null);
+          if (recovery) {
+            this.switches.refreshSchedule();
+            this.snackBar.open('Troca concluída.', 'OK', { duration: 3000 });
+            void this.router.navigate(['/my-day'], { replaceUrl: true });
+            return;
+          }
           this.snackBar.open('Inscrição realizada.', 'OK', { duration: 3000 });
           if (this.imageLicenseAgreementQueryRequested()) {
             void this.router.navigate([], {

@@ -211,6 +211,7 @@ export class EventWorkspacePageComponent {
           ? this.loadAllChildren(request, (skip, take) =>
               firstValueFrom(
                 this.events.listEvents({
+                  includeCanceled: true,
                   ...(ref.kind === 'group' ? { eventGroupId: ref.id } : { majorEventId: ref.id }),
                   ...(query ? { query } : {}),
                   skip,

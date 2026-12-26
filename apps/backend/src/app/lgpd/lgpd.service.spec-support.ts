@@ -187,6 +187,7 @@ function createPrismaMock() {
     ticketTransfer: findManyDelegate(),
     ticketPurchase: findManyDelegate(),
     eventSubscription: softDeleteDelegate(),
+    eventCancellationParticipant: findManyDelegate(),
     eventInterest: { ...softDeleteDelegate(), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     eventGroupSubscription: softDeleteDelegate(),
     majorEventSubscription: softDeleteDelegate(),

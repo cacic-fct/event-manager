@@ -6,7 +6,7 @@ export function shouldNoindexPublicPath(path: string): boolean {
   const query = new URLSearchParams(path.split('#', 1)[0].split('?')[1]);
   return (
     /^(?:profile|preferences|preview|attendance|draws|dev-tools|auth|error|api)(?:\/|$)/.test(normalizedPath) ||
-    /^(?:menu|sports|notifications|my-day|index\.html|index\.csr\.html)$/.test(normalizedPath) ||
+    /^(?:menu|sports|notifications|schedule-changes|my-day|index\.html|index\.csr\.html)$/.test(normalizedPath) ||
     /^(?:validate|validar)\/.+/.test(normalizedPath) ||
     (/^(?:validate|validar)$/.test(normalizedPath) && (query.has('certificateId') || query.has('invalidId'))) ||
     (normalizedPath === 'map' && ['participacao', 'periodo', 'evento'].some((key) => query.has(key))) ||

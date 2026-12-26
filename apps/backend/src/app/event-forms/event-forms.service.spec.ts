@@ -1,3 +1,4 @@
+import { RealtimeInvalidationService } from '../realtime/realtime-invalidation.service';
 import { BadRequestException, ForbiddenException, MessageEvent, NotFoundException } from '@nestjs/common';
 import {
   AuditLogEntityType,
@@ -65,10 +66,14 @@ describe('EventFormsService', () => {
           .mockResolvedValue({ personIds: ['person-1'], isUnesp: false, verifiedCourseCode: null, bypass: false }),
       } as never,
     );
-    const resultEvents = new EventFormResultEventsService({
-      scope: jest.fn((channel: string, formId: string) => `${channel}:${formId}`),
-      record: jest.fn().mockResolvedValue(undefined),
-    } as never);
+    const realtime = new RealtimeInvalidationService(
+      {} as never,
+      {
+        scope: (channel: string, formId: string) => `${channel}:${formId}`,
+        record: async (_scope: string, event: unknown) => event,
+      } as never,
+    );
+    const resultEvents = new EventFormResultEventsService(realtime);
     const listings = new EventFormListingsService(
       prisma as unknown as jest.Mocked<PrismaService>,
       authorizationPolicy as unknown as jest.Mocked<AuthorizationPolicyService>,

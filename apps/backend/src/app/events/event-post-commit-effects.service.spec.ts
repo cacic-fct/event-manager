@@ -27,6 +27,41 @@ const eventRecord = (overrides: Partial<EventPostCommitRecord> = {}): EventPostC
 });
 
 describe('EventPostCommitEffectsService', () => {
+  it('keeps the outbox row across queue failures and successful dispatch', async () => {
+    jest.useFakeTimers();
+    const revision = new Date('2030-04-01T12:00:00Z');
+    const item = { eventId: 'event', revision, canceled: false, nextDispatchAt: revision };
+    const outbox = {
+      findMany: jest.fn().mockResolvedValue([item]),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: jest.fn(),
+    };
+    const queue = { add: jest.fn().mockRejectedValueOnce(new Error('Redis unavailable')) };
+    const service = new EventPostCommitEffectsService(
+      { eventScheduleDeliveryOutbox: outbox, $executeRaw: jest.fn() } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      undefined,
+      queue as never,
+    );
+    try {
+      service.onModuleInit();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(queue.add).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(queue.add.mock.calls[1]).toEqual(queue.add.mock.calls[0]);
+      expect(outbox.updateMany).toHaveBeenCalledWith({
+        where: item,
+        data: { nextDispatchAt: expect.any(Date) },
+      });
+      expect(outbox.deleteMany).not.toHaveBeenCalled();
+    } finally {
+      service.onModuleDestroy();
+      jest.useRealTimers();
+    }
+  });
+
   it('runs the shared event sitemap, search, and notification effects', async () => {
     const typesense = { upsertEvent: jest.fn(), deleteEvent: jest.fn() };
     const sitemap = { refresh: jest.fn().mockResolvedValue([]) };
@@ -308,7 +343,11 @@ describe('EventPostCommitEffectsService', () => {
     const failure = new Error('Typesense unavailable');
     const event = { ...eventRecord(), deletedAt: null };
     const prisma = { event: { findMany: jest.fn().mockResolvedValue([event]) } };
-    const typesense = { upsertEvent: jest.fn().mockRejectedValue(failure), deleteEvent: jest.fn() };
+    const typesense = {
+      isEnabled: () => true,
+      upsertEvent: jest.fn().mockRejectedValue(failure),
+      deleteEvent: jest.fn(),
+    };
     const sitemap = { refresh: jest.fn().mockResolvedValue([]) };
     const notifications = { scheduleEvent: jest.fn() };
     const realtime = { scope: jest.fn((channel: string) => channel), publish: jest.fn().mockResolvedValue({}) };
@@ -347,6 +386,69 @@ describe('EventPostCommitEffectsService', () => {
     await expect(service.syncEventGroups(['group-1'], { throwOnSearchError: true })).rejects.toBe(failure);
 
     expect(typesense.upsertEventGroup).toHaveBeenCalledWith(expect.objectContaining({ id: 'group-1' }), true);
+  });
+
+  it('propagates catalog invalidation failures for schedule projection retries', async () => {
+    const failure = new Error('Redis unavailable');
+    const event = { ...eventRecord(), deletedAt: null };
+    const realtime = { scope: jest.fn((channel: string) => channel), publish: jest.fn().mockRejectedValue(failure) };
+    const typesense = { isEnabled: () => false, upsertEvent: jest.fn() };
+    const service = new EventPostCommitEffectsService(
+      { event: { findMany: jest.fn().mockResolvedValue([event]) } } as never,
+      typesense as never,
+      { refresh: jest.fn() } as never,
+      { scheduleEvent: jest.fn() } as never,
+      realtime as never,
+    );
+
+    await expect(
+      service.syncEvents(['event-1'], { throwOnSearchError: true, throwOnRealtimeError: true }),
+    ).rejects.toBe(failure);
+    expect(typesense.upsertEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 'event-1' }));
+    expect(realtime.publish).toHaveBeenCalledWith('admin-workspace', expect.any(Object), { throwOnError: true });
+  });
+
+  it('invalidates both catalogs even when schedule sitemap refresh fails', async () => {
+    const failure = new Error('Sitemap unavailable');
+    const realtime = { scope: jest.fn((channel: string) => channel), publish: jest.fn().mockResolvedValue({}) };
+    const service = new EventPostCommitEffectsService(
+      {} as never,
+      { isEnabled: () => false } as never,
+      { refresh: jest.fn().mockRejectedValue(failure) } as never,
+      {} as never,
+      realtime as never,
+    );
+
+    await expect(
+      service.syncEvents(['event-1'], { throwOnSearchError: true, throwOnRealtimeError: true }),
+    ).rejects.toBe(failure);
+    expect(realtime.publish).toHaveBeenCalledWith('admin-workspace', expect.any(Object), { throwOnError: true });
+    expect(realtime.publish).toHaveBeenCalledWith('public-catalog-v2', expect.any(Object), { throwOnError: true });
+  });
+
+  it('retries schedule projections with current state when a concurrent deletion overtakes an index write', async () => {
+    const active = { ...eventRecord(), deletedAt: null };
+    const deleted = { ...active, deletedAt: new Date('2026-08-12T14:00:00.000Z') };
+    let current = active as typeof active | typeof deleted;
+    const typesense = {
+      isEnabled: () => true,
+      upsertEvent: jest.fn(async () => {
+        current = deleted;
+      }),
+      deleteEvent: jest.fn(),
+    };
+    const service = new EventPostCommitEffectsService(
+      { event: { findMany: jest.fn(async () => [current]) } } as never,
+      typesense as never,
+      { refresh: jest.fn() } as never,
+      { scheduleEvent: jest.fn() } as never,
+    );
+    const options = { throwOnSearchError: true, throwOnRealtimeError: true };
+
+    await expect(service.syncEvents(['event-1'], options)).rejects.toThrow('As atividades mudaram');
+    await expect(service.syncEvents(['event-1'], options)).resolves.toBeUndefined();
+    expect(typesense.upsertEvent).toHaveBeenCalledTimes(1);
+    expect(typesense.deleteEvent).toHaveBeenCalledWith('event-1', true);
   });
 
   it('refreshes sitemap and both catalogs even when recovery has no row IDs', async () => {

@@ -1107,3 +1107,100 @@ describe('EventsResolver', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
+
+it('edits a canceled activity without republishing or reindexing it as active', async () => {
+  const event = {
+    id: 'canceled',
+    name: 'Oficina',
+    canceledAt: new Date(),
+    deletedAt: new Date(),
+    audience: 'PUBLIC',
+    audienceCourseCodes: [],
+    eventGroupId: null,
+    majorEventId: null,
+    publicationState: 'PUBLISHED',
+  };
+  const tx = {
+    $executeRaw: jest.fn(),
+    event: {
+      findFirst: jest.fn().mockResolvedValue(event),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ ...event, name: 'Atualizada' }),
+    },
+  };
+  const effects = { syncEvent: jest.fn(), upsertEvent: jest.fn() };
+  const resolver = new EventsResolver(
+    { event: tx.event, $transaction: jest.fn((fn) => fn(tx)) } as never,
+    {} as never,
+    {} as never,
+    { assertEventUpdateMutable: jest.fn() } as never,
+    {} as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    effects as never,
+  );
+  await expect(resolver.event(event.id)).resolves.toMatchObject({ canceledAt: event.canceledAt });
+  await resolver.updateEvent(event.id, { name: 'Atualizada' }, {});
+  const { where, data } = tx.event.updateMany.mock.calls[0][0];
+  expect(where.OR).toEqual([{ deletedAt: null }, { canceledAt: { not: null } }]);
+  expect(data).not.toHaveProperty('publicationState');
+  expect(data).not.toHaveProperty('deletedAt');
+  expect(data).not.toHaveProperty('canceledAt');
+  expect(effects.syncEvent).toHaveBeenCalledWith(event.id);
+  expect(effects.upsertEvent).not.toHaveBeenCalled();
+  await expect(resolver.updateEvent(event.id, { publishAfterUpdate: true }, {})).rejects.toThrow('cancelado');
+});
+
+it.each([true, false])('persists schedule delivery only when publishAfterUpdate is %s', async (publishAfterUpdate) => {
+  const event = {
+    id: 'event',
+    name: 'Oficina',
+    publicationState: 'PUBLISHED',
+    startDate: new Date('2099-05-01T12:00Z'),
+    endDate: new Date('2099-05-01T14:00Z'),
+  };
+  const updated = { ...event, startDate: new Date('2099-05-01T13:00Z'), updatedAt: new Date() };
+  const outbox = { create: jest.fn() };
+  const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+  const tx = {
+    $executeRaw: jest.fn(),
+    event: {
+      findFirst: jest.fn().mockResolvedValue(event),
+      updateMany,
+      findUniqueOrThrow: jest.fn(() => ({ ...updated, ...updateMany.mock.calls[0][0].data })),
+    },
+    eventScheduleDeliveryOutbox: outbox,
+  };
+  const effects = { requestScheduleNoticeFlush: jest.fn(), upsertEvent: jest.fn() };
+  const resolver = new EventsResolver(
+    { event: tx.event, $transaction: jest.fn((fn) => fn(tx)) } as never,
+    {} as never,
+    {} as never,
+    { assertEventUpdateMutable: jest.fn() } as never,
+    {} as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    effects as never,
+  );
+
+  await expect(
+    resolver.updateEvent(event.id, { startDate: updated.startDate, publishAfterUpdate }, {}),
+  ).resolves.toMatchObject({
+    startDate: updated.startDate,
+    publicationState: publishAfterUpdate ? 'PUBLISHED' : 'DRAFT',
+  });
+  if (publishAfterUpdate) {
+    expect(outbox.create).toHaveBeenCalledWith({
+      data: { eventId: event.id, revision: updated.updatedAt, canceled: false, projectionEventIds: [event.id] },
+    });
+    expect(effects.requestScheduleNoticeFlush).toHaveBeenCalledTimes(1);
+    expect(effects.upsertEvent).not.toHaveBeenCalled();
+  } else {
+    expect(outbox.create).not.toHaveBeenCalled();
+    expect(effects.requestScheduleNoticeFlush).not.toHaveBeenCalled();
+  }
+});

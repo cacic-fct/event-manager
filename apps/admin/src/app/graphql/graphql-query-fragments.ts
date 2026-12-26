@@ -35,6 +35,7 @@ export const EVENT_LIST_FIELDS = `
 
 export const EVENT_DETAIL_FIELDS = `
   id
+  canceledAt
   isSportsMatch
   name
   creditMinutes

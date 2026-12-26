@@ -53,6 +53,10 @@ Evite trocar a estratégia sem planejar migração, porque isso cria caixas de n
 ## Workflows
 
 Os identificadores são contratos versionados no catálogo `apps/backend/src/app/notifications/novu-workflow-identifiers.ts`. Development e Production devem publicar os mesmos identificadores; as credenciais selecionam o ambiente. Alterações nesses contratos devem atualizar o catálogo, os testes e os workflows no Novu em conjunto.
+### Alterações na programação
+
+A transação também registra as atualizações pendentes de busca, sitemap, presença on-line e catálogo em tempo real. No cancelamento, inclui a atividade substituta, as pessoas afetadas e os resultados de formulários que precisam ser atualizados. O processador retoma essas atualizações mesmo após uma reinicialização. Para enviar avisos de cancelamento, consulta a lista registrada e verifica se cada pessoa ainda pode ver a atividade, inclusive se o grande evento associado continua publicado. A unificação de pessoas mantém os avisos vinculados à pessoa ativa. Em caso de reversão, os avisos transferidos voltam ao cadastro de origem.
+
 ### Configuração dos templates
 
 Cada workflow usa primeiro um passo **In-App** e depois um passo **Push**, com Novu Inbox e a integração Push Webhook ativos no mesmo ambiente. Os workflows opcionais permitem que a pessoa altere suas preferências por canal.

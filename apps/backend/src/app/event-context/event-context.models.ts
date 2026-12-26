@@ -53,6 +53,9 @@ export class AdminEventContextNode {
   @Field(() => String, { nullable: true })
   publicationState!: string | null;
 
+  @Field(() => Date, { nullable: true })
+  canceledAt?: Date | null;
+
   @Field(() => [AdminEventContextAncestor])
   ancestors!: AdminEventContextAncestor[];
 

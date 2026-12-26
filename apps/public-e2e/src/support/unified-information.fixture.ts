@@ -18,7 +18,6 @@ export async function mockInformation(
     sessionStorage.setItem('cacic-eventos:silent-sso-attempted', 'true');
     localStorage.setItem('cacic.cookieBanner.enabled', 'false');
   });
-  await page.route('https://unleash.cacic.com.br/**', (route) => route.fulfill({ json: { toggles: [] } }));
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/app(?=\/api\/)/, '');
     if (path === '/api/auth/me') {
@@ -49,5 +48,7 @@ export async function mockInformation(
       await route.fulfill({ status: 204, body: '' });
     }
   });
+  // Playwright checks the newest route first. The flag endpoint also matches **/api/**.
+  await page.route('https://unleash.cacic.com.br/**', (route) => route.fulfill({ json: { toggles: [] } }));
   return { ...fixture, queries };
 }

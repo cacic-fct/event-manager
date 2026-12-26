@@ -28,6 +28,12 @@ function errorPageRoute(status: PageErrorStatus, title: string): Route {
 
 export const appRoutes: Route[] = [
   {
+    path: 'schedule-changes',
+    loadComponent: () => import('./my-day/schedule-changes.page').then((m) => m.ScheduleChangesPage),
+    title: 'Mudanças na programação',
+    canActivate: [authGuard],
+  },
+  {
     path: '',
     pathMatch: 'full',
     loadComponent: () => import('./landing/home-redirect.page').then((m) => m.HomeComponent),

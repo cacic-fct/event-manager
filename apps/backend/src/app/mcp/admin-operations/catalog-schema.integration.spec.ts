@@ -1,3 +1,5 @@
+import { EventCancellationResolver } from '../../events/event-cancellation.resolver';
+import { ScheduleImpactResolver } from '../../events/schedule-impact.resolver';
 import { GraphQLSchemaBuilderModule, GraphQLSchemaFactory, GraphQLSchemaHost } from '@nestjs/graphql';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { coerceInputValue, parse, validate, type GraphQLSchema } from 'graphql';
@@ -117,6 +119,8 @@ describe('administrative MCP catalog against the actual Nest schema', () => {
         EventSubscriberInformationResolver,
         EventManualNotificationResolver,
         EventsResolver,
+        ScheduleImpactResolver,
+        EventCancellationResolver,
         EventAttendanceCollectorsResolver,
         EventLecturersResolver,
         EventSubscriptionsResolver,

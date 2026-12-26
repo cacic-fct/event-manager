@@ -1,0 +1,74 @@
+<h2 mat-dialog-title>{{ preview() ? 'Confirmar cancelamento?' : 'Cancelar atividade' }}</h2>
+<mat-dialog-content>
+  <div class="identity">
+    <lib-twemoji [emoji]="data.emoji || '📅'" aria-hidden="true" />
+    <span>
+      <strong>{{ data.name }}</strong>
+      <small>{{ data.startDate | date:'EEE, d MMM, HH:mm' }}</small>
+    </span>
+  </div>
+  @if (preview(); as plan) { @if (plan.replacementName) {
+  <mat-icon aria-hidden="true">south</mat-icon>
+  <div class="identity">
+    <lib-twemoji [emoji]="target()?.emoji || '📅'" aria-hidden="true" />
+    <span>
+      <strong>{{ plan.replacementName }}</strong>
+      <small>{{ plan.replacementStart | date:'EEE, d MMM, HH:mm' }}</small>
+    </span>
+  </div>
+  } @if (forceSlots()) {
+  <p role="alert">A transferência poderá exceder o limite de vagas.</p>
+  }
+  <section aria-live="polite">
+    @if (plan.replacementName) {
+    <div class="line transfer"><span>Transferências automáticas</span><strong>{{ plan.moving }}</strong></div>
+    }
+    <div class="line"><span>Sem transferência</span><strong>{{ plan.total - plan.moving }}</strong></div>
+    @if (plan.replacementName) { @for (block of plan.blocked; track block.reason) {
+    <div class="line reason"><span>{{ block.reason }}</span><span>{{ block.count }}</span></div>
+    } }
+  </section>
+  <p>Quem ficar sem transferência poderá rever a inscrição dentro do prazo.</p>
+  @if (plan.moving) {
+  <small>Vagas por ordem de inscrição. Pendências mantidas.</small>
+  } } @else {
+  <p>O evento sairá da programação e os participantes serão avisados no app.</p>
+  @if (data.canMove) {
+  <mat-checkbox [checked]="move()" [disabled]="busy()" (change)="toggle($event.checked)">
+    Transferir inscrições
+  </mat-checkbox>
+  @if (move()) {
+  <p>Escolha um evento publicado com os mesmos vínculos.</p>
+  <app-event-target-picker
+    targetType="EVENT"
+    label="Atividade substituta"
+    emptyLabel="Escolha o substituto"
+    [disabled]="busy()"
+    [selectedId]="target()?.id ?? null"
+    [selectedName]="target()?.name ?? ''"
+    [selectedEmoji]="target()?.emoji"
+    (targetChange)="select($event)" />
+  @if (target()) {
+  <mat-checkbox [disabled]="busy()" [checked]="forceSlots()" (change)="forceSlots.set($event.checked)">
+    Transferir mesmo sem vagas
+  </mat-checkbox>
+  @if (forceSlots()) { <small>O saldo de vagas poderá ficar negativo. As demais regras continuam valendo.</small> } } }
+  } @else {
+  <p>Sem permissão para transferir inscrições.</p>
+  } } @if (error()) {
+  <p role="alert">{{ error() }}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  @if (preview(); as plan) {
+  <button mat-button [disabled]="busy()" (click)="showPreview(null)">Voltar</button>
+  <button #primaryAction mat-flat-button class="cancel" [disabled]="busy()" (click)="run(plan)">
+    {{ busy() ? 'Cancelando…' : 'Confirmar cancelamento' }}
+  </button>
+  } @else {
+  <button mat-button [disabled]="busy()" mat-dialog-close>Voltar</button>
+  <button #primaryAction mat-flat-button [disabled]="busy() || (move() && !target())" (click)="run()">
+    {{ busy() ? 'Verificando…' : 'Revisar cancelamento' }}
+  </button>
+  }
+</mat-dialog-actions>

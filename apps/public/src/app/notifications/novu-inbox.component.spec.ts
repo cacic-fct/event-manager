@@ -80,6 +80,7 @@ describe('NovuInboxComponent', () => {
     'audience-invitation',
     'major-event-subscription-status-changed',
     'ticket-transfer',
+    'event-schedule-changed',
     'event-subscriber-information',
   ])('rejects changes to the required %s workflow', async (identifier) => {
     const { component, notifications } = await createFixture();

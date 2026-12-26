@@ -29,7 +29,7 @@ if (values.globals) {
 const concurrency = Number(values.workers);
 const timeout = Number(values.timeout);
 if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8 || !Number.isFinite(timeout) || timeout <= 0) {
-  throw new Error('Use 1–8 workers and a positive timeout in milliseconds.');
+  throw new Error('Use 1-8 workers and a positive timeout in milliseconds.');
 }
 
 const response = await fetch(new URL('index.json', baseUrl));

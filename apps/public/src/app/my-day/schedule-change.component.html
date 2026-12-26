@@ -1,0 +1,98 @@
+@let item = change();
+<header>
+  <lib-twemoji [emoji]="item.event.emoji || '📅'" aria-hidden="true" />
+  <div>
+    <h2 #heading tabindex="-1">{{ labels[item.kind] }}</h2>
+    <p>{{ item.event.name }}</p>
+  </div>
+</header>
+<div class="times">
+  @if (item.previousStart) {
+    <div class="time-row previous">
+      <span>{{ item.kind === 'CANCELED' ? 'Cancelado' : 'Antes' }}</span>
+      <app-schedule-session
+        [event]="{
+          id: item.event.id,
+          name: item.previousName || '',
+          startDate: item.previousStart,
+          endDate: item.previousEnd,
+          locationName: item.previousLocation,
+        }"
+        [showName]="!!item.previousName" />
+    </div>
+  }
+  @if (item.kind !== 'CANCELED' && item.kind !== 'UNAVAILABLE') {
+    <div class="time-row current">
+      <span>Agora</span>
+      <app-schedule-session [event]="item.event" [showName]="false" />
+    </div>
+  }
+</div>
+@if (item.conflicts.length) {
+  <section class="conflicts">
+    <h3><mat-icon>event_busy</mat-icon> Conflito de horário</h3>
+    @for (other of item.conflicts; track other.id) {
+      <app-schedule-session [event]="other" />
+    }
+  </section>
+}
+@if (item.restriction) {
+  <p class="hint">{{ item.restriction }}</p>
+} @else if (!item.confirmed) {
+  <a matButton="filled" [routerLink]="registration()">Revisar inscrição</a>
+} @else {
+  <section class="choices" aria-live="polite">
+    <h3>Opções de troca</h3>
+    @if (options.isLoading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Buscando vagas" />
+    } @else if (options.error()) {
+      <p>Não foi possível consultar as vagas.</p>
+      <button mat-button (click)="options.reload()">Tentar novamente</button>
+    } @else if (!options.value()?.length) {
+      <p class="hint">Sem vagas compatíveis. Consulte a organização ou tente novamente.</p>
+      <button mat-stroked-button (click)="options.reload()">Buscar vagas novamente</button>
+    }
+    @if (item.majorEventId || (!options.error() && options.value()?.length)) {
+      <p class="hint">Sua inscrição só muda quando você confirma a troca.</p>
+    }
+    <div class="options">
+      @if (!options.error()) {
+        @for (option of options.value(); track option.events[0].id) {
+          @let target = option.events[0].id;
+          <a
+            [routerLink]="item.majorEventId ? registration() : ['/event', target]"
+            [queryParams]="{ trocar: item.event.id, alternativa: target, grupoOrigem: item.eventGroupId }">
+            <span>
+              @if (target === item.replacementId) {
+                <small>Indicação da organização</small>
+              }
+              @if (option.events.length > 1) {
+                <strong>{{ option.name }}</strong>
+              }
+              @for (event of option.events; track event.id) {
+                <app-schedule-session [event]="event" />
+              }
+              <span class="next-step">{{
+                item.majorEventId ? 'Alterar inscrição para esta opção' : 'Ver detalhes da atividade'
+              }}</span>
+            </span>
+            <mat-icon>chevron_right</mat-icon>
+          </a>
+        }
+      }
+      @if (item.majorEventId) {
+        <a [routerLink]="registration()" [queryParams]="{ trocar: item.event.id, grupoOrigem: item.eventGroupId }">
+          <mat-icon>tune</mat-icon>
+          <span>{{ item.ranked ? 'Escolher e ordenar outras atividades' : 'Escolher outras atividades' }}</span>
+          <mat-icon>chevron_right</mat-icon>
+        </a>
+      }
+    </div>
+  </section>
+}
+@if (!item.reviewed && !requiresSwitch(item)) {
+  @if (reviewError()) {
+    <p role="alert">{{ reviewError() }}</p>
+  }
+  <button matButton="tonal" [disabled]="savingReview()" (click)="acknowledge()">Confirmar leitura</button>
+}

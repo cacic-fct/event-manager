@@ -350,6 +350,9 @@ export class MergeCandidateOperationsService {
         if (sourcePerson.mergedIntoId !== targetPerson.id) {
           throw new ConflictException(`Source person ${sourcePerson.id} is not merged into target ${targetPerson.id}.`);
         }
+        if (targetPerson.mergedIntoId) {
+          throw new ConflictException('Desfaça primeiro a unificação posterior da pessoa de destino.');
+        }
 
         if (movedRelations.movedEventSubscriptionIds.length > 0) {
           await tx.eventSubscription.updateMany({
@@ -391,6 +394,16 @@ export class MergeCandidateOperationsService {
               personId: sourcePerson.id,
             },
           });
+        }
+
+        if (movedRelations.movedCancellationEventIds?.length) {
+          const restored = await tx.eventCancellationParticipant.updateMany({
+            where: { personId: targetPerson.id, eventId: { in: movedRelations.movedCancellationEventIds } },
+            data: { personId: sourcePerson.id },
+          });
+          if (restored.count !== movedRelations.movedCancellationEventIds.length) {
+            throw new ConflictException('As participações em atividades canceladas mudaram após a unificação.');
+          }
         }
 
         if (movedRelations.movedMajorEventSubscriptionIds.length > 0) {

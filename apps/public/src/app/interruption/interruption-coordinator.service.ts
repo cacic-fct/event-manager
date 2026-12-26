@@ -13,6 +13,7 @@ import {
 } from './interruption-flow';
 
 const NORMAL_INTERRUPTION_EXEMPTION_PATHS = [
+  '/schedule-changes',
   '/profile/forms/',
   '/attendance/collect/',
   '/attendance/register',
@@ -116,7 +117,7 @@ export class InterruptionCoordinatorService implements OnDestroy {
             return;
           }
 
-          if (interruption.priority === 'NORMAL') {
+          if (interruption.priority === 'NORMAL' && !interruption.persistent) {
             this.handledNormalInterruptionIds.add(interruption.id);
           }
 

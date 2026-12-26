@@ -14,6 +14,7 @@ export interface AdminEventContextNode extends AdminEventContextAncestor {
   endDate?: string | null;
   eventType?: EventType | null;
   locationDescription?: string | null;
+  canceledAt?: string | null;
   publicationState?: PublicationState | null;
   ancestors: AdminEventContextAncestor[];
   hasChildren: boolean;
@@ -31,6 +32,7 @@ export interface AdminEventContextPageOptions {
   query?: string;
   startDateFrom?: string;
   startDateUntil?: string;
+  includeCanceled?: boolean;
   isInGroup?: boolean;
   isInMajorEvent?: boolean;
   cursor?: string;

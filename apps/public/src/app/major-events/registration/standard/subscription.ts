@@ -1,3 +1,4 @@
+import { prepareRecoverySelection, recoveryParams, ScheduleSwitchService } from '../../../my-day/schedule-switch';
 import { CurrencyPipe } from '@angular/common';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -14,7 +15,7 @@ import { AuthService, CacicProductAnalyticsService, MarkdownComponent } from '@c
 import type { CurrentUserMajorEventSubscription } from '@cacic-fct/shared-utils';
 import { compareIsoDateAsc, formatDateRange, getSubscriptionStatusLabel } from '@cacic-fct/shared-utils';
 import { areIntervalsOverlapping, isBefore, parseISO } from 'date-fns';
-import { EMPTY, catchError, filter, finalize, map } from 'rxjs';
+import { EMPTY, catchError, filter, finalize, map, switchMap } from 'rxjs';
 import { EventDetailHeading } from '../../../shared/event-detail-heading';
 import { AnalyticsService } from '../../../analytics/analytics.service';
 import { productActionFailureReason } from '../../../analytics/product-action-failure';
@@ -96,6 +97,8 @@ export class MajorEventSubscription {
   private readonly realtime = inject(MajorEventSubscriptionRealtimeService);
   private readonly formFlow = inject(SubscriptionFormFlowService);
   private readonly route = inject(ActivatedRoute);
+  readonly recovery = recoveryParams(this.route);
+  private readonly switches = inject(ScheduleSwitchService);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly subscriptionCooldown = createRateLimitCooldown(this.destroyRef);
@@ -347,6 +350,18 @@ export class MajorEventSubscription {
         return;
       }
 
+      const majorEventId = data.majorEvent.id;
+      const isInitialLoad = this.initializedMajorEventId() !== majorEventId;
+      if (isInitialLoad) {
+        // Paid activities are not selectable until the participant's tier is resolved.
+        const tiers = untracked(() => this.priceTiers());
+        const initialTier =
+          tiers.find((tier) => tier.name === currentUserSubscription?.paymentTier) ??
+          (tiers.length === 1 ? tiers[0] : null);
+        this.selectedPriceTierName.set(initialTier?.name ?? null);
+        this.flowPhase.set(data.majorEvent.isPaymentRequired && tiers.length > 0 ? 'tier' : 'selection');
+      }
+
       const validEventIds = this.selectableEventIds();
       const requiredEventIds = this.autoSelectedEventIds();
       const nextSelected = new Set([...this.selectedEventIds()].filter((eventId) => validEventIds.has(eventId)));
@@ -354,19 +369,13 @@ export class MajorEventSubscription {
         nextSelected.add(eventId);
       }
 
-      const majorEventId = data.majorEvent.id;
-      if (this.initializedMajorEventId() !== majorEventId) {
+      if (isInitialLoad) {
         for (const event of currentUserSubscription?.selectedEvents ?? []) {
           if (validEventIds.has(event.id)) {
             nextSelected.add(event.id);
           }
         }
-        const tiers = untracked(() => this.priceTiers());
-        const initialTier =
-          tiers.find((tier) => tier.name === currentUserSubscription?.paymentTier) ??
-          (tiers.length === 1 ? tiers[0] : null);
-        this.selectedPriceTierName.set(initialTier?.name ?? null);
-        this.flowPhase.set(data.majorEvent.isPaymentRequired && tiers.length > 0 ? 'tier' : 'selection');
+        prepareRecoverySelection(nextSelected, this.sortedEvents(), requiredEventIds, this.recovery());
         this.initializedMajorEventId.set(majorEventId);
       }
 
@@ -411,6 +420,7 @@ export class MajorEventSubscription {
   }
 
   submitButtonLabel(): string {
+    if (this.recovery()) return 'Revisar troca';
     if (this.needsImageLicenseAgreement()) {
       return 'Continuar para o contrato';
     }
@@ -473,6 +483,7 @@ export class MajorEventSubscription {
 
     if (
       this.currentUserSubscription()?.subscriptionStatus === 'CONFIRMED' &&
+      !this.recovery() &&
       !this.confirmedSportsOnlySubscription() &&
       !this.needsImageLicenseAgreement()
     ) {
@@ -594,7 +605,11 @@ export class MajorEventSubscription {
     }
     this.flowPhase.set('selection');
     if (!this.decisions().includesEvents) {
-      if (this.currentUserSubscription()?.subscriptionStatus === 'CONFIRMED' && !this.needsImageLicenseAgreement()) {
+      if (
+        !this.recovery() &&
+        this.currentUserSubscription()?.subscriptionStatus === 'CONFIRMED' &&
+        !this.needsImageLicenseAgreement()
+      ) {
         const route = subscriptionSuccessRoute(data.majorEvent, this.selectedPriceTier());
         if (route) {
           void this.router.navigate(route.commands, { queryParams: route.queryParams });
@@ -647,14 +662,41 @@ export class MajorEventSubscription {
     } as const;
     this.productAnalytics.record('major_event_registration_attempted', details);
     this.isSubmitting.set(true);
-    this.api
-      .upsertSubscription(
-        data.majorEvent.id,
-        selectedEventIds,
-        paymentTier,
-        toSubmitSubscriptionFormResponses(formAnswers),
-        imageLicenseAgreementAccepted,
-      )
+    const recovery = this.recovery();
+    const answers = toSubmitSubscriptionFormResponses(formAnswers);
+    const request = recovery
+      ? this.switches
+          .reviewMajor({
+            majorEventId: data.majorEvent.id,
+            fromEventId: recovery.fromEventId,
+            paymentTier,
+            imageLicenseAgreementAccepted,
+            selectedEventIds,
+          })
+          .pipe(
+            switchMap((review) =>
+              this.api.upsertSubscription(
+                data.majorEvent.id,
+                selectedEventIds,
+                paymentTier,
+                answers,
+                imageLicenseAgreementAccepted,
+                {
+                  fromEventId: recovery.fromEventId,
+                  reviewRevision: review.revision,
+                  confirmRankedSwap: review.ranked,
+                },
+              ),
+            ),
+          )
+      : this.api.upsertSubscription(
+          data.majorEvent.id,
+          selectedEventIds,
+          paymentTier,
+          answers,
+          imageLicenseAgreementAccepted,
+        );
+    request
       .pipe(
         finalize(() => this.isSubmitting.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -675,6 +717,12 @@ export class MajorEventSubscription {
             paymentTier,
             priceInCents: this.selectedPriceTier()?.value ?? null,
           });
+          if (recovery) {
+            this.switches.refreshSchedule();
+            this.snackBar.open('Troca concluída.', 'OK', { duration: 3000 });
+            void this.router.navigate(['/my-day'], { replaceUrl: true });
+            return;
+          }
           this.snackBar.open('Inscrição realizada.', 'OK', { duration: 3000 });
           if (this.imageLicenseAgreementQueryRequested()) {
             void this.router.navigate([], {
@@ -721,6 +769,7 @@ export class MajorEventSubscription {
       SubscriptionReviewDialogResult
     >(SubscriptionReviewDialog, {
       data: {
+        ...(this.recovery() ? { recovery: true } : {}),
         majorEvent: data.majorEvent,
         events: selectedEvents,
         forms: this.subscriptionForms(),

@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NovuNotificationsService } from '../notifications/novu-notifications.service';
 import { ANONYMOUS_AUDIENCE, audienceContext, eventAudienceWhere } from '../audiences/audience-context';
 import { EventAudienceService } from '../audiences/event-audience.service';
+import { EventScheduleProcessor } from './event-schedule.processor';
 import { PUBLIC_EVENT_WHERE } from '../public-events/models';
 import {
   EVENT_INFORMATION_QUEUE,
@@ -17,11 +18,13 @@ export class EventInformationProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly notifications: NovuNotificationsService,
     private readonly audiences: EventAudienceService,
+    private readonly schedule: EventScheduleProcessor,
   ) {
     super();
   }
 
   async process(job: Job<EventInformationJob>): Promise<void> {
+    if (job.data.change) return this.schedule.notifyScheduleChange(job.data);
     const { eventId, revision } = job.data;
     const publishedAt = new Date(revision);
     await audienceContext.run({ ...ANONYMOUS_AUDIENCE, bypass: true }, async () => {

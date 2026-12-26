@@ -163,6 +163,11 @@ export const CURRENT_USER_MY_DAY_QUERY = `
       selectedDate
       minimumDate
       hasContent
+      changes {
+        kind revision reviewed previousName replacementId previousStart previousEnd previousLocation majorEventId ranked confirmed restriction
+        event { id name emoji startDate endDate locationName }
+        conflicts { id name emoji startDate endDate locationName }
+      }
       currentEvent {
         ...CurrentUserMyDayEventFields
       }

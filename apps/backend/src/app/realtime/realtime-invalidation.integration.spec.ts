@@ -5,6 +5,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { SseConnectionInterceptor } from './sse-connection.interceptor';
 import { firstValueFrom, take } from 'rxjs';
 import { AppModule } from '../app.module';
+import { REALTIME_REDIS } from '../redis/redis.provider';
 import { InMemoryRedisClient } from '../redis/in-memory-redis-client';
 import { RealtimeInvalidationController } from './realtime-invalidation.controller';
 import { PUBLIC_CATALOG_REALTIME_CHANNEL } from './public-catalog-invalidation';
@@ -52,6 +53,7 @@ describe('realtime invalidation provider integration', () => {
         RealtimeInvalidationService,
         SseReplayService,
         { provide: Redis, useValue: redis },
+        { provide: REALTIME_REDIS, useValue: redis },
         {
           provide: RealtimeFingerprintService,
           useValue: { currentUser: jest.fn(), eventSubscriptions: jest.fn(), majorEventSubscriptions: jest.fn() },

@@ -1,5 +1,8 @@
 // Administrative root queries excluded from the public and personal MCP catalog.
 export const USER_MCP_ADMINISTRATIVE_QUERIES = [
+  'previewEventCancellation',
+  'previewEventImpact',
+  'previewGroupImpact',
   // UsageReportResolver
   'usageReport',
   'usageDashboards',

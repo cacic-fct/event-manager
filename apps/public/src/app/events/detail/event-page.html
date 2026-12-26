@@ -173,7 +173,7 @@
       "
           (click)="subscribe(data)">
           <mat-icon>event_available</mat-icon>
-          Inscrever-se
+          {{ recovery() ? 'Revisar troca' : 'Inscrever-se' }}
         </button>
         } } @if (showAttendanceAction) {
         <button

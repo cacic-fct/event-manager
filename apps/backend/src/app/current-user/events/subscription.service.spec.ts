@@ -1,3 +1,5 @@
+import { standaloneReview } from '../recovery/alternatives';
+import { activeParents } from '../recovery/changes';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AuditLogEntityType, AuditLogOperation } from '@prisma/client';
 import { CurrentUserEventSubscriptionService } from './subscription.service';
@@ -168,7 +170,7 @@ describe('CurrentUserEventSubscriptionService', () => {
 
     expect(tx.event.findFirst).toHaveBeenCalledWith({
       where: {
-        AND: [PUBLIC_EVENT_WHERE, { id: 'hidden-event' }],
+        AND: [PUBLIC_EVENT_WHERE, activeParents, { id: 'hidden-event' }],
       },
       select: expect.any(Object),
     });
@@ -645,5 +647,125 @@ describe('CurrentUserEventSubscriptionService', () => {
       },
       undefined,
     );
+  });
+});
+
+describe('standalone schedule switch', () => {
+  function setup() {
+    const date = (hours: number) => new Date(Date.now() + hours * 3600000);
+    const original = {
+      id: 'old',
+      name: 'Turma A',
+      startDate: date(5),
+      endDate: date(6),
+      deletedAt: date(-1),
+      majorEventId: null,
+      eventGroupId: null,
+      publicationState: 'PUBLISHED',
+      isPubliclyListed: true,
+      attendances: [],
+      subscriptions: [{ createdAt: date(-3) }],
+      majorEventSelections: [],
+    };
+    const enrollment = { id: 'existing', eventId: 'old', personId: 'me', eventGroupSubscriptionId: null };
+    const candidate = {
+      ...original,
+      id: 'new',
+      name: 'Turma B',
+      allowSubscription: true,
+      slots: 1,
+      _count: { subscriptions: 0 },
+      subscriptions: [],
+      deletedAt: null,
+    };
+    const tx = {
+      event: {
+        findFirstOrThrow: jest.fn().mockResolvedValue(original),
+        findFirst: jest.fn().mockImplementation(({ where }) => (where.id === 'old' ? original : candidate)),
+        findMany: jest.fn().mockImplementation(({ select }) => {
+          if (select.majorEventSelections) return [original];
+          return select._count ? [candidate] : [];
+        }),
+      },
+      auditLogEntry: { findMany: jest.fn().mockResolvedValue([]) },
+      eventSubscription: {
+        findFirstOrThrow: jest.fn().mockResolvedValue(enrollment),
+        findFirst: jest.fn().mockImplementation(({ where }) => (where.eventId === 'old' ? enrollment : null)),
+        findMany: jest.fn().mockResolvedValue([{ ...enrollment, event: original }]),
+        count: jest.fn().mockImplementation(({ where }) => (where.personId ? 1 : 0)),
+        create: jest.fn().mockResolvedValue({ id: 'new-sub', personId: 'me', eventId: 'new' }),
+        update: jest.fn(),
+      },
+    };
+    const audit = { record: jest.fn() };
+    const forms = {
+      submitSubscriptionFlowResponses: jest.fn().mockResolvedValue(['new-form']),
+      archiveResponsesForSubscriptionScope: jest.fn().mockResolvedValue(['old-form']),
+      emitResultsDeltas: jest.fn(),
+    };
+    const prisma = { $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) => fn(tx)) };
+    const service = new CurrentUserEventSubscriptionService(
+      prisma as never,
+      { mapPublicEvent: (event: unknown) => event } as never,
+      { refreshForAttendance: jest.fn() } as never,
+      { refresh: jest.fn() } as never,
+      audit as never,
+      forms as never,
+      { forEvent: jest.fn() } as never,
+    );
+    const submit = (revision: string) =>
+      service.subscribeCurrentUserEvent('me', 'new', { sub: 'actor' } as never, [], false, {
+        recovery: { fromEventId: 'old', revision },
+      });
+    const review = () =>
+      standaloneReview(
+        tx as never,
+        'me',
+        {
+          event: original,
+          revision: 'v',
+          reviewed: false,
+          confirmed: true,
+          ranked: false,
+          kind: 'CANCELED',
+          conflicts: [],
+        },
+        'new',
+        new Date(),
+      );
+    return { tx, prisma, audit, forms, submit, review, candidate };
+  }
+
+  it('uses one serializable transaction for both audited writes even when the original event was deleted', async () => {
+    const { tx, prisma, audit, forms, submit, review } = setup();
+    await expect(submit((await review()).revision)).resolves.toMatchObject({ id: 'new' });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' });
+    expect(tx.eventSubscription.create.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.eventSubscription.update.mock.invocationCallOrder[0],
+    );
+    expect(audit.record).toHaveBeenCalledTimes(2);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: { sub: 'actor' },
+        entityId: 'existing',
+        operation: AuditLogOperation.DELETE,
+      }),
+      tx,
+    );
+    expect(forms.emitResultsDeltas).toHaveBeenCalledWith(['new-form', 'old-form']);
+  });
+
+  it('does not release the old seat if the destination fills or required forms fail', async () => {
+    const { tx, forms, submit, review, candidate } = setup();
+    const { revision } = await review();
+    candidate._count.subscriptions = 1;
+    await expect(submit(revision)).rejects.toThrow('disponível');
+    expect(tx.eventSubscription.create).not.toHaveBeenCalled();
+    candidate._count.subscriptions = 0;
+    forms.submitSubscriptionFlowResponses.mockRejectedValue(new Error('Formulário obrigatório'));
+    await expect(submit(revision)).rejects.toThrow('obrigatório');
+    expect(tx.eventSubscription.update).not.toHaveBeenCalled();
+    expect(forms.emitResultsDeltas).not.toHaveBeenCalled();
   });
 });

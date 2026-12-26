@@ -19,6 +19,7 @@ model People {
   lectures                     EventLecturer[]
   attendanceCollectorFor       EventAttendanceCollector[]
   offlineAttendanceSubmissions OfflineEventAttendanceSubmission[]
+  eventCancellations            EventCancellationParticipant[]
   eventSubscriptions           EventSubscription[]
   eventInterests               EventInterest[]
   eventGroupSubscriptions      EventGroupSubscription[]

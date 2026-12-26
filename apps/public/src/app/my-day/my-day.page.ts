@@ -1,3 +1,4 @@
+import { scheduleChangeLabels } from './schedule-session.component';
 import { DatePipe, isPlatformBrowser } from '@angular/common';
 import { Component, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -37,6 +38,7 @@ export class MyDayPage {
   private readonly router = inject(Router);
   private readonly routeTrees = new Map<string, UrlTree>();
   readonly store = inject(MyDayStore);
+  readonly changeLabels = scheduleChangeLabels;
   readonly currentDate = toSignal(
     isPlatformBrowser(this.platformId)
       ? timer(millisecondsUntilNextMinute(), 60_000).pipe(map(() => new Date()))

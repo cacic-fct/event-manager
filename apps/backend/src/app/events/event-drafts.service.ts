@@ -1,3 +1,4 @@
+import { recordScheduleNotification } from './event-subscriber-information';
 import { assertEventLocation, normalizeEventLocation, type EventLocationInput } from './event-location';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { DeletionResult, EventDraft, EventDraftSaveInput, EventUpdateInput } from '@cacic-fct/shared-data-types';
@@ -260,6 +261,7 @@ export class EventDraftsService {
     private readonly typesenseSearch: TypesenseSearchService,
     private readonly postCommitEffects: EventPostCommitEffectsService = {
       upsertEvent: (event) => typesenseSearch.upsertEvent(event),
+      requestScheduleNoticeFlush: () => undefined,
     } as EventPostCommitEffectsService,
     private readonly sportsBackingLifecycle: SportsBackingResourceLifecycleService = {
       assertEventUpdateAllowed: async () => undefined,
@@ -390,6 +392,7 @@ export class EventDraftsService {
     await this.assertCanWriteDraft(draft.sourceEventId, payload, user);
 
     const appliedAt = new Date();
+    let rescheduled = false;
     let audienceChange: AudienceChange | undefined;
     const event = await this.prisma.$transaction(async (tx) => {
       if (payload.endDate instanceof Date) {
@@ -472,6 +475,9 @@ export class EventDraftsService {
         select: PUBLICATION_EVENT_SELECT,
       });
       assertAudiencePublicationReady(publicationTarget);
+      rescheduled =
+        previousEvent.publicationState === 'PUBLISHED' &&
+        (+previousEvent.startDate !== +updated.startDate || +previousEvent.endDate !== +updated.endDate);
       await syncEventGroupMajorEvent(tx, [previousEvent.eventGroupId, updated.eventGroupId]);
       await this.auditLog.record(
         {
@@ -490,6 +496,14 @@ export class EventDraftsService {
             majorEventId: updated.majorEventId,
             eventGroupId: updated.eventGroupId,
           },
+          // A participant may enroll between two schedule edits within the normal audit squash window.
+          ...(+previousEvent.startDate !== +updatedAudit.startDate ||
+          +previousEvent.endDate !== +updatedAudit.endDate ||
+          previousEvent.locationName !== updatedAudit.locationName ||
+          previousEvent.locationDescription !== updatedAudit.locationDescription ||
+          previousEvent.isVirtual !== updatedAudit.isVirtual
+            ? { squashWindowMs: 0 }
+            : {}),
           summary: `Rascunho "${draft.name}" aplicado à publicação.`,
           metadata: {
             draftId: draft.id,
@@ -501,10 +515,12 @@ export class EventDraftsService {
         },
         tx,
       );
+      if (rescheduled) await recordScheduleNotification(tx, updated.id, updated.updatedAt, false);
       return updated;
     });
 
-    await this.runAppliedDraftSideEffects(event, payload, draft.id, audienceChange?.invitationsChanged);
+    if (rescheduled) this.postCommitEffects.requestScheduleNoticeFlush();
+    await this.runAppliedDraftSideEffects(event, payload, draft.id, rescheduled, audienceChange?.invitationsChanged);
     if (audienceChange) {
       await this.audienceInvitations.notifyInvited(
         { type: 'EVENT', id: event.id, name: event.name },
@@ -823,14 +839,16 @@ export class EventDraftsService {
     event: EventDraftAppliedEvent,
     input: EventUpdateInput,
     draftId: string,
+    rescheduled: boolean,
     invitationsChanged = false,
   ): Promise<void> {
-    const tasks: Array<{ name: string; run: () => Promise<unknown> }> = [
-      {
+    const tasks: Array<{ name: string; run: () => Promise<unknown> }> = [];
+    if (!rescheduled) {
+      tasks.push({
         name: 'event post-commit sync',
         run: () => this.postCommitEffects.upsertEvent(event),
-      },
-    ];
+      });
+    }
 
     if (this.didChangeOnlineAttendanceWindow(input) || invitationsChanged) {
       tasks.push({

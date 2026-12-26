@@ -1,3 +1,5 @@
+import { activeParents, checkReview, requireChange } from '../recovery/changes';
+import { standaloneReview } from '../recovery/alternatives';
 import { TicketSubscriptionSyncService } from '../../events/ticket-subscription-sync.service';
 import { BadRequestException, Optional, Injectable, NotFoundException } from '@nestjs/common';
 import { AuditLogEntityType, AuditLogOperation, EventFormTargetType, SubscriptionCreationMethod } from '@prisma/client';
@@ -51,6 +53,7 @@ type EventSubscriptionWriteOptions = {
   createdById?: string;
   createdByMethod?: SubscriptionCreationMethod;
   bypassSubscriptionPolicy?: boolean;
+  recovery?: { fromEventId: string; revision: string };
 };
 
 @Injectable()
@@ -256,193 +259,183 @@ export class CurrentUserEventSubscriptionService {
     options: EventSubscriptionWriteOptions = {},
   ): Promise<PublicEvent> {
     const result = await this.runSerializableSubscriptionTransaction(async (tx) => {
-      const submittedFormIds: string[] = [];
-      const targetEvent = await tx.event.findFirst({
-        where: {
-          AND: [PUBLIC_EVENT_WHERE, { id: eventId }],
-        },
-        select: EVENT_SELECT,
-      });
-
-      if (!targetEvent) {
-        throw new NotFoundException(`Event ${eventId} was not found.`);
-      }
-
-      const effectiveParentMajorEventId = targetEvent.majorEventId ?? targetEvent.eventGroup?.majorEventId ?? null;
-      if (effectiveParentMajorEventId) {
-        throw new BadRequestException(
-          `Event ${eventId} belongs to major event ${effectiveParentMajorEventId}. Direct event subscription for major-event content is still pending.`,
-        );
-      }
-
+      const recovery = options.recovery;
       const now = new Date();
-      let existingSubscription: { id: string; imageLicenseAgreementAccepted: boolean } | null = null;
-      if (!targetEvent.eventGroupId) {
-        existingSubscription = await tx.eventSubscription.findFirst({
-          where: {
-            eventId: targetEvent.id,
-            personId,
-            deletedAt: null,
-          },
-          select: {
-            id: true,
-            imageLicenseAgreementAccepted: true,
-          },
-        });
-        const isAgreementUpdate =
-          existingSubscription != null &&
-          imageLicenseAgreementAccepted === true &&
-          Boolean(targetEvent.requiresImageLicenseAgreement || targetEvent.eventGroup?.requiresImageLicenseAgreement);
-        if (!isAgreementUpdate) {
-          this.ensureEventSubscriptionWindowOpen(targetEvent, now, options);
-        }
-      }
-      this.ensureImageLicenseAgreementAccepted(
-        Boolean(
-          targetEvent.eventGroupId
-            ? targetEvent.eventGroup?.requiresImageLicenseAgreement
-            : targetEvent.requiresImageLicenseAgreement,
-        ),
+      const change = recovery && (await requireChange(tx, personId, recovery.fromEventId, null, now));
+      const review = change && (await standaloneReview(tx, personId, change, eventId, now));
+      if (review) checkReview(review, recovery?.revision);
+
+      const result = await this.subscribeTx(
+        tx,
+        personId,
+        eventId,
+        actor,
+        formResponses,
         imageLicenseAgreementAccepted,
-        `event ${eventId}`,
+        options,
       );
-
-      if (targetEvent.eventGroupId) {
-        const groupSubscription = await this.subscribeCurrentUserEventGroupTx(
-          tx,
-          personId,
-          targetEvent.eventGroupId,
-          now,
-          imageLicenseAgreementAccepted,
-          options,
-        );
-        await this.recordEventGroupSubscriptionChange(
-          groupSubscription,
-          personId,
-          actor,
-          tx,
-          options.createdByMethod ?? SubscriptionCreationMethod.SELF_SUBSCRIPTION,
-        );
-        submittedFormIds.push(
-          ...(await this.eventForms.submitSubscriptionFlowResponses(
-            tx,
-            personId,
-            formResponses,
-            {
-              majorEventId: null,
-              selectedEventIds: new Set(groupSubscription.events.map((event) => event.id)),
-            },
-            actor,
-          )),
-        );
-        return {
-          event: targetEvent,
-          createdSubscription: null,
-          createdGroupSubscription: groupSubscription.createdGroupSubscription ? groupSubscription.subscription : null,
-          submittedFormIds,
-        };
-      }
-
-      if (!existingSubscription) {
-        await this.ensureAvailableSlots(tx, targetEvent);
-        const createdSubscription = await tx.eventSubscription.create({
-          data: {
-            eventId: targetEvent.id,
-            personId,
-            imageLicenseAgreementAccepted: imageLicenseAgreementAccepted === true,
-            createdById: options.createdById ?? actor?.sub,
-            createdByMethod: options.createdByMethod ?? SubscriptionCreationMethod.SELF_SUBSCRIPTION,
-          },
-          select: {
-            id: true,
-            eventId: true,
-            personId: true,
-            createdAt: true,
-            createdById: true,
-            createdByMethod: true,
-            imageLicenseAgreementAccepted: true,
-          },
+      if (review) {
+        const seats = await tx.eventSubscription.count({
+          where: { personId, deletedAt: null, eventId: { in: review.joining.map((event) => event.id) } },
         });
-        await this.ticketSubscriptions?.forEvent(tx, targetEvent.id, personId);
-        await this.attendanceCategories.refreshForAttendance(personId, targetEvent.id, tx);
-        await this.refreshEventSubscriptionCounters(tx, [targetEvent.id]);
-        const createdByMethod = options.createdByMethod ?? SubscriptionCreationMethod.SELF_SUBSCRIPTION;
-        await this.auditLog.record(
-          {
-            entityType: AuditLogEntityType.EVENT_SUBSCRIPTION,
-            entityId: createdSubscription.id,
-            entityLabel: personId,
-            operation:
-              createdByMethod === SubscriptionCreationMethod.ADMIN_DASHBOARD
-                ? AuditLogOperation.CREATE
-                : AuditLogOperation.USER_CREATE,
-            actor,
-            after: {
-              id: createdSubscription.id,
-              eventId: createdSubscription.eventId,
-              personId: createdSubscription.personId,
-              createdByMethod: createdSubscription.createdByMethod,
-              imageLicenseAgreementAccepted: createdSubscription.imageLicenseAgreementAccepted,
-            },
-            scope: { permission: Permission.Subscription.Create, eventId: createdSubscription.eventId },
-            summary:
-              createdByMethod === SubscriptionCreationMethod.ADMIN_DASHBOARD
-                ? 'Inscrição em evento criada pelo painel administrativo a partir de um interesse.'
-                : 'Inscrição em evento criada pelo usuário.',
-          },
-          tx,
-        );
-        submittedFormIds.push(
-          ...(await this.eventForms.submitSubscriptionFlowResponses(
-            tx,
-            personId,
-            formResponses,
-            {
-              majorEventId: null,
-              selectedEventIds: new Set([targetEvent.id]),
-            },
-            actor,
-          )),
-        );
-        return { event: targetEvent, createdSubscription, createdGroupSubscription: null, submittedFormIds };
-      }
-
-      if (imageLicenseAgreementAccepted === true && !existingSubscription.imageLicenseAgreementAccepted) {
-        const acceptedResult = await tx.eventSubscription.updateMany({
-          where: {
-            id: existingSubscription.id,
-            imageLicenseAgreementAccepted: false,
-          },
-          data: { imageLicenseAgreementAccepted: true },
-        });
-        if (acceptedResult.count > 0) {
-          await this.auditLog.record(
-            {
-              entityType: AuditLogEntityType.EVENT_SUBSCRIPTION,
-              entityId: existingSubscription.id,
-              entityLabel: personId,
-              operation: AuditLogOperation.UPDATE,
-              actor,
-              before: {
-                id: existingSubscription.id,
-                eventId: targetEvent.id,
-                personId,
-                imageLicenseAgreementAccepted: false,
-              },
-              after: {
-                id: existingSubscription.id,
-                eventId: targetEvent.id,
-                personId,
-                imageLicenseAgreementAccepted: true,
-              },
-              scope: { permission: Permission.Subscription.Update, eventId: targetEvent.id },
-              summary: 'Aceite do termo de uso de imagem registrado pelo usuário.',
-            },
-            tx,
-          );
+        if (seats !== review.joining.length) throw new BadRequestException('Faltam vagas para concluir a troca.');
+        for (const original of review.leaving) {
+          const archived = await this.unsubscribeTx(tx, personId, original.id, actor, true);
+          result.submittedFormIds.push(...archived.archivedFormIds);
         }
       }
+      return result;
+    });
 
+    await this.eventForms.emitResultsDeltas(result.submittedFormIds);
+    return this.mapper.mapPublicEvent(result.event);
+  }
+
+  private async subscribeTx(
+    tx: TransactionClient,
+    personId: string,
+    eventId: string,
+    actor: AuthenticatedUser | undefined,
+    formResponses: readonly SubmitEventFormResponseInput[] | null | undefined,
+    imageLicenseAgreementAccepted: boolean | null | undefined,
+    options: EventSubscriptionWriteOptions,
+  ) {
+    const submittedFormIds: string[] = [];
+    const targetEvent = await tx.event.findFirst({
+      where: {
+        AND: [PUBLIC_EVENT_WHERE, activeParents, { id: eventId }],
+      },
+      select: EVENT_SELECT,
+    });
+
+    if (!targetEvent) {
+      throw new NotFoundException(`Event ${eventId} was not found.`);
+    }
+
+    const effectiveParentMajorEventId = targetEvent.majorEventId ?? targetEvent.eventGroup?.majorEventId ?? null;
+    if (effectiveParentMajorEventId) {
+      throw new BadRequestException(
+        `Event ${eventId} belongs to major event ${effectiveParentMajorEventId}. Direct event subscription for major-event content is still pending.`,
+      );
+    }
+
+    const now = new Date();
+    let existingSubscription: { id: string; imageLicenseAgreementAccepted: boolean } | null = null;
+    if (!targetEvent.eventGroupId) {
+      existingSubscription = await tx.eventSubscription.findFirst({
+        where: {
+          eventId: targetEvent.id,
+          personId,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          imageLicenseAgreementAccepted: true,
+        },
+      });
+      const isAgreementUpdate =
+        existingSubscription != null &&
+        imageLicenseAgreementAccepted === true &&
+        Boolean(targetEvent.requiresImageLicenseAgreement || targetEvent.eventGroup?.requiresImageLicenseAgreement);
+      if (!isAgreementUpdate) {
+        this.ensureEventSubscriptionWindowOpen(targetEvent, now, options);
+      }
+    }
+    this.ensureImageLicenseAgreementAccepted(
+      Boolean(
+        targetEvent.eventGroupId
+          ? targetEvent.eventGroup?.requiresImageLicenseAgreement
+          : targetEvent.requiresImageLicenseAgreement,
+      ),
+      imageLicenseAgreementAccepted,
+      `event ${eventId}`,
+    );
+
+    if (targetEvent.eventGroupId) {
+      const groupSubscription = await this.subscribeCurrentUserEventGroupTx(
+        tx,
+        personId,
+        targetEvent.eventGroupId,
+        now,
+        imageLicenseAgreementAccepted,
+        options,
+      );
+      await this.recordEventGroupSubscriptionChange(
+        groupSubscription,
+        personId,
+        actor,
+        tx,
+        options.createdByMethod ?? SubscriptionCreationMethod.SELF_SUBSCRIPTION,
+      );
+      submittedFormIds.push(
+        ...(await this.eventForms.submitSubscriptionFlowResponses(
+          tx,
+          personId,
+          formResponses,
+          {
+            majorEventId: null,
+            selectedEventIds: new Set(groupSubscription.events.map((event) => event.id)),
+          },
+          actor,
+        )),
+      );
+      return {
+        event: targetEvent,
+        createdSubscription: null,
+        createdGroupSubscription: groupSubscription.createdGroupSubscription ? groupSubscription.subscription : null,
+        submittedFormIds,
+      };
+    }
+
+    if (!existingSubscription) {
+      await this.ensureAvailableSlots(tx, targetEvent);
+      const createdSubscription = await tx.eventSubscription.create({
+        data: {
+          eventId: targetEvent.id,
+          personId,
+          imageLicenseAgreementAccepted: imageLicenseAgreementAccepted === true,
+          createdById: options.createdById ?? actor?.sub,
+          createdByMethod: options.createdByMethod ?? SubscriptionCreationMethod.SELF_SUBSCRIPTION,
+        },
+        select: {
+          id: true,
+          eventId: true,
+          personId: true,
+          createdAt: true,
+          createdById: true,
+          createdByMethod: true,
+          imageLicenseAgreementAccepted: true,
+        },
+      });
+      await this.ticketSubscriptions?.forEvent(tx, targetEvent.id, personId);
+      await this.attendanceCategories.refreshForAttendance(personId, targetEvent.id, tx);
+      await this.refreshEventSubscriptionCounters(tx, [targetEvent.id]);
+      const createdByMethod = options.createdByMethod ?? SubscriptionCreationMethod.SELF_SUBSCRIPTION;
+      await this.auditLog.record(
+        {
+          entityType: AuditLogEntityType.EVENT_SUBSCRIPTION,
+          entityId: createdSubscription.id,
+          entityLabel: personId,
+          operation:
+            createdByMethod === SubscriptionCreationMethod.ADMIN_DASHBOARD
+              ? AuditLogOperation.CREATE
+              : AuditLogOperation.USER_CREATE,
+          actor,
+          after: {
+            id: createdSubscription.id,
+            eventId: createdSubscription.eventId,
+            personId: createdSubscription.personId,
+            createdByMethod: createdSubscription.createdByMethod,
+            imageLicenseAgreementAccepted: createdSubscription.imageLicenseAgreementAccepted,
+          },
+          scope: { permission: Permission.Subscription.Create, eventId: createdSubscription.eventId },
+          summary:
+            createdByMethod === SubscriptionCreationMethod.ADMIN_DASHBOARD
+              ? 'Inscrição em evento criada pelo painel administrativo a partir de um interesse.'
+              : 'Inscrição em evento criada pelo usuário.',
+        },
+        tx,
+      );
       submittedFormIds.push(
         ...(await this.eventForms.submitSubscriptionFlowResponses(
           tx,
@@ -455,11 +448,58 @@ export class CurrentUserEventSubscriptionService {
           actor,
         )),
       );
-      return { event: targetEvent, createdSubscription: null, createdGroupSubscription: null, submittedFormIds };
-    });
+      return { event: targetEvent, createdSubscription, createdGroupSubscription: null, submittedFormIds };
+    }
 
-    await this.eventForms.emitResultsDeltas(result.submittedFormIds);
-    return this.mapper.mapPublicEvent(result.event);
+    if (imageLicenseAgreementAccepted === true && !existingSubscription.imageLicenseAgreementAccepted) {
+      const acceptedResult = await tx.eventSubscription.updateMany({
+        where: {
+          id: existingSubscription.id,
+          imageLicenseAgreementAccepted: false,
+        },
+        data: { imageLicenseAgreementAccepted: true },
+      });
+      if (acceptedResult.count > 0) {
+        await this.auditLog.record(
+          {
+            entityType: AuditLogEntityType.EVENT_SUBSCRIPTION,
+            entityId: existingSubscription.id,
+            entityLabel: personId,
+            operation: AuditLogOperation.UPDATE,
+            actor,
+            before: {
+              id: existingSubscription.id,
+              eventId: targetEvent.id,
+              personId,
+              imageLicenseAgreementAccepted: false,
+            },
+            after: {
+              id: existingSubscription.id,
+              eventId: targetEvent.id,
+              personId,
+              imageLicenseAgreementAccepted: true,
+            },
+            scope: { permission: Permission.Subscription.Update, eventId: targetEvent.id },
+            summary: 'Aceite do termo de uso de imagem registrado pelo usuário.',
+          },
+          tx,
+        );
+      }
+    }
+
+    submittedFormIds.push(
+      ...(await this.eventForms.submitSubscriptionFlowResponses(
+        tx,
+        personId,
+        formResponses,
+        {
+          majorEventId: null,
+          selectedEventIds: new Set([targetEvent.id]),
+        },
+        actor,
+      )),
+    );
+    return { event: targetEvent, createdSubscription: null, createdGroupSubscription: null, submittedFormIds };
   }
 
   async unsubscribeCurrentUserEvent(
@@ -467,148 +507,163 @@ export class CurrentUserEventSubscriptionService {
     eventId: string,
     actor?: AuthenticatedUser,
   ): Promise<PublicEvent> {
-    const result = await this.runSerializableSubscriptionTransaction(async (tx) => {
-      const targetEvent = await tx.event.findFirst({
-        where: {
-          id: eventId,
-          deletedAt: null,
-        },
-        select: EVENT_SELECT,
-      });
-
-      if (!targetEvent) {
-        throw new NotFoundException(`Event ${eventId} was not found.`);
-      }
-
-      const now = new Date();
-      if (targetEvent.startDate <= now) {
-        throw new BadRequestException(`Event ${eventId} has already started and cannot be unsubscribed.`);
-      }
-
-      const existingSubscription = await tx.eventSubscription.findFirst({
-        where: {
-          eventId: targetEvent.id,
-          personId,
-          deletedAt: null,
-        },
-        select: {
-          id: true,
-          eventId: true,
-          personId: true,
-          eventGroupSubscriptionId: true,
-          createdAt: true,
-          createdById: true,
-          createdByMethod: true,
-          imageLicenseAgreementAccepted: true,
-          deletedAt: true,
-        },
-      });
-
-      if (!existingSubscription) {
-        throw new BadRequestException(`Current user is not subscribed to event ${eventId}.`);
-      }
-
-      const groupSubscription = existingSubscription.eventGroupSubscriptionId
-        ? await tx.eventGroupSubscription.findUnique({
-            where: {
-              id: existingSubscription.eventGroupSubscriptionId,
-            },
-            select: CURRENT_USER_EVENT_GROUP_SUBSCRIPTION_SELECT,
-          })
-        : null;
-      const previousGroupEventIds = groupSubscription
-        ? await this.getEventGroupSubscriptionEventIds(tx, personId, groupSubscription.id)
-        : [];
-      await tx.eventSubscription.update({
-        where: {
-          id: existingSubscription.id,
-        },
-        data: {
-          deletedAt: now,
-        },
-      });
-      await this.ticketSubscriptions?.forEvent(tx, targetEvent.id, personId);
-      const archivedFormIds = await this.eventForms.archiveResponsesForSubscriptionScope(
-        tx,
-        personId,
-        {
-          majorEventId: null,
-          selectedEventIds: new Set([targetEvent.id]),
-        },
-        now,
-      );
-      await this.refreshEventSubscriptionCounters(tx, [targetEvent.id]);
-      if (groupSubscription) {
-        const currentGroupEventIds = await this.getEventGroupSubscriptionEventIds(tx, personId, groupSubscription.id);
-        const groupWasArchived = currentGroupEventIds.length === 0;
-        if (groupWasArchived) {
-          await tx.eventGroupSubscription.update({
-            where: { id: groupSubscription.id },
-            data: { deletedAt: now },
-          });
-        }
-        await this.auditLog.record(
-          {
-            entityType: AuditLogEntityType.EVENT_GROUP_SUBSCRIPTION,
-            entityId: groupSubscription.id,
-            entityLabel: personId,
-            operation: groupWasArchived ? AuditLogOperation.DELETE : AuditLogOperation.UPDATE,
-            actor,
-            before: this.buildEventGroupSubscriptionAuditSnapshot(groupSubscription, personId, previousGroupEventIds),
-            after: {
-              ...this.buildEventGroupSubscriptionAuditSnapshot(groupSubscription, personId, currentGroupEventIds),
-              ...(groupWasArchived ? { deleted: true } : {}),
-            },
-            scope: {
-              permission: groupWasArchived ? Permission.Subscription.Delete : Permission.Subscription.Update,
-              eventGroupId: groupSubscription.eventGroupId,
-            },
-            summary: groupWasArchived
-              ? 'Inscrição em grupo de eventos arquivada após cancelar o último evento.'
-              : 'Inscrição em grupo de eventos atualizada pelo usuário.',
-            ...(groupWasArchived ? { force: true } : {}),
-          },
-          tx,
-        );
-      } else {
-        await this.auditLog.record(
-          {
-            entityType: AuditLogEntityType.EVENT_SUBSCRIPTION,
-            entityId: existingSubscription.id,
-            entityLabel: personId,
-            operation: AuditLogOperation.DELETE,
-            actor,
-            before: {
-              id: existingSubscription.id,
-              eventId: existingSubscription.eventId,
-              personId: existingSubscription.personId,
-              eventGroupSubscriptionId: existingSubscription.eventGroupSubscriptionId,
-              imageLicenseAgreementAccepted: existingSubscription.imageLicenseAgreementAccepted,
-              createdByMethod: existingSubscription.createdByMethod,
-              deleted: false,
-            },
-            after: {
-              id: existingSubscription.id,
-              eventId: existingSubscription.eventId,
-              personId: existingSubscription.personId,
-              eventGroupSubscriptionId: existingSubscription.eventGroupSubscriptionId,
-              imageLicenseAgreementAccepted: existingSubscription.imageLicenseAgreementAccepted,
-              createdByMethod: existingSubscription.createdByMethod,
-              deleted: true,
-            },
-            scope: { permission: Permission.Subscription.Delete, eventId: existingSubscription.eventId },
-            summary: 'Inscrição em evento cancelada pelo usuário.',
-            force: true,
-          },
-          tx,
-        );
-      }
-
-      return { event: targetEvent, archivedFormIds };
-    });
+    const result = await this.runSerializableSubscriptionTransaction((tx) =>
+      this.unsubscribeTx(tx, personId, eventId, actor),
+    );
 
     await this.eventForms.emitResultsDeltas(result.archivedFormIds);
     return this.mapper.mapPublicEvent(result.event);
+  }
+
+  private async unsubscribeTx(
+    tx: TransactionClient,
+    personId: string,
+    eventId: string,
+    actor?: AuthenticatedUser,
+    recovering = false,
+  ) {
+    const targetEvent = await tx.event.findFirst({
+      where: {
+        id: eventId,
+        ...(recovering ? {} : { deletedAt: null }),
+      },
+      select: EVENT_SELECT,
+    });
+
+    if (!targetEvent) {
+      throw new NotFoundException(`Event ${eventId} was not found.`);
+    }
+
+    const now = new Date();
+    if (targetEvent.startDate <= now) {
+      throw new BadRequestException(`Event ${eventId} has already started and cannot be unsubscribed.`);
+    }
+
+    const existingSubscription = await tx.eventSubscription.findFirst({
+      where: {
+        eventId: targetEvent.id,
+        personId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        eventId: true,
+        personId: true,
+        eventGroupSubscriptionId: true,
+        createdAt: true,
+        createdById: true,
+        createdByMethod: true,
+        imageLicenseAgreementAccepted: true,
+        deletedAt: true,
+      },
+    });
+
+    if (!existingSubscription) {
+      throw new BadRequestException(`Current user is not subscribed to event ${eventId}.`);
+    }
+
+    const groupSubscription = existingSubscription.eventGroupSubscriptionId
+      ? await tx.eventGroupSubscription.findUnique({
+          where: {
+            id: existingSubscription.eventGroupSubscriptionId,
+          },
+          select: CURRENT_USER_EVENT_GROUP_SUBSCRIPTION_SELECT,
+        })
+      : null;
+    const previousGroupEventIds = groupSubscription
+      ? await this.getEventGroupSubscriptionEventIds(tx, personId, groupSubscription.id, recovering)
+      : [];
+    await tx.eventSubscription.update({
+      where: {
+        id: existingSubscription.id,
+      },
+      data: {
+        deletedAt: now,
+      },
+    });
+    await this.ticketSubscriptions?.forEvent(tx, targetEvent.id, personId);
+    const archivedFormIds = await this.eventForms.archiveResponsesForSubscriptionScope(
+      tx,
+      personId,
+      {
+        majorEventId: null,
+        selectedEventIds: new Set([targetEvent.id]),
+      },
+      now,
+    );
+    await this.refreshEventSubscriptionCounters(tx, [targetEvent.id]);
+    if (groupSubscription) {
+      const currentGroupEventIds = await this.getEventGroupSubscriptionEventIds(
+        tx,
+        personId,
+        groupSubscription.id,
+        recovering,
+      );
+      const groupWasArchived = currentGroupEventIds.length === 0;
+      if (groupWasArchived) {
+        await tx.eventGroupSubscription.update({
+          where: { id: groupSubscription.id },
+          data: { deletedAt: now },
+        });
+      }
+      await this.auditLog.record(
+        {
+          entityType: AuditLogEntityType.EVENT_GROUP_SUBSCRIPTION,
+          entityId: groupSubscription.id,
+          entityLabel: personId,
+          operation: groupWasArchived ? AuditLogOperation.DELETE : AuditLogOperation.UPDATE,
+          actor,
+          before: this.buildEventGroupSubscriptionAuditSnapshot(groupSubscription, personId, previousGroupEventIds),
+          after: {
+            ...this.buildEventGroupSubscriptionAuditSnapshot(groupSubscription, personId, currentGroupEventIds),
+            ...(groupWasArchived ? { deleted: true } : {}),
+          },
+          scope: {
+            permission: groupWasArchived ? Permission.Subscription.Delete : Permission.Subscription.Update,
+            eventGroupId: groupSubscription.eventGroupId,
+          },
+          summary: groupWasArchived
+            ? 'Inscrição em grupo de eventos arquivada após cancelar o último evento.'
+            : 'Inscrição em grupo de eventos atualizada pelo usuário.',
+          ...(groupWasArchived ? { force: true } : {}),
+        },
+        tx,
+      );
+    } else {
+      await this.auditLog.record(
+        {
+          entityType: AuditLogEntityType.EVENT_SUBSCRIPTION,
+          entityId: existingSubscription.id,
+          entityLabel: personId,
+          operation: AuditLogOperation.DELETE,
+          actor,
+          before: {
+            id: existingSubscription.id,
+            eventId: existingSubscription.eventId,
+            personId: existingSubscription.personId,
+            eventGroupSubscriptionId: existingSubscription.eventGroupSubscriptionId,
+            imageLicenseAgreementAccepted: existingSubscription.imageLicenseAgreementAccepted,
+            createdByMethod: existingSubscription.createdByMethod,
+            deleted: false,
+          },
+          after: {
+            id: existingSubscription.id,
+            eventId: existingSubscription.eventId,
+            personId: existingSubscription.personId,
+            eventGroupSubscriptionId: existingSubscription.eventGroupSubscriptionId,
+            imageLicenseAgreementAccepted: existingSubscription.imageLicenseAgreementAccepted,
+            createdByMethod: existingSubscription.createdByMethod,
+            deleted: true,
+          },
+          scope: { permission: Permission.Subscription.Delete, eventId: existingSubscription.eventId },
+          summary: 'Inscrição em evento cancelada pelo usuário.',
+          force: true,
+        },
+        tx,
+      );
+    }
+
+    return { event: targetEvent, archivedFormIds };
   }
 
   async subscribeCurrentUserEventGroup(
@@ -998,15 +1053,14 @@ export class CurrentUserEventSubscriptionService {
     tx: TransactionClient,
     personId: string,
     eventGroupSubscriptionId: string,
+    includeCanceled = false,
   ): Promise<string[]> {
     const subscriptions = await tx.eventSubscription.findMany({
       where: {
         personId,
         deletedAt: null,
         eventGroupSubscriptionId,
-        event: {
-          deletedAt: null,
-        },
+        ...(includeCanceled ? {} : { event: { deletedAt: null } }),
       },
       select: {
         eventId: true,

@@ -1,3 +1,4 @@
+import { ScheduleSession } from './recovery/models';
 import {
   AuthenticatedUser as AuthenticatedUserObject,
   Certificate,
@@ -316,6 +317,9 @@ export class SubscribedEventGroupItem {
 
 @ObjectType()
 export class CurrentUserMajorEventSubscription {
+  @Field(() => [ScheduleSession], { nullable: true })
+  canceledEvents?: ScheduleSession[];
+
   @Field(() => String)
   id!: string;
 
@@ -394,6 +398,15 @@ export class CurrentUserSportsRepresentativeTeam {
 
 @InputType()
 export class UpsertCurrentUserMajorEventSubscriptionInput {
+  @Field(() => String, { nullable: true })
+  fromEventId?: string;
+
+  @Field(() => String, { nullable: true })
+  reviewRevision?: string;
+
+  @Field(() => Boolean, { nullable: true })
+  confirmRankedSwap?: boolean;
+
   @Field(() => String)
   majorEventId!: string;
 

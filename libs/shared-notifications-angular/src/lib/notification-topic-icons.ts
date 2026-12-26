@@ -9,6 +9,7 @@ const WORKFLOW_NOTIFICATION_ICONS: Readonly<Record<string, string>> = {
   'audience-invitation': 'event',
   'ticket-transfer': 'confirmation_number',
   'event-manual-notification': 'campaign',
+  'event-schedule-changed': 'event_repeat',
   'event-subscriber-information': 'campaign',
   'online-attendance-available': 'fact_check',
   'prize-draw-winner': 'rewarded_ads',

@@ -453,11 +453,19 @@ const CURRENT_USER_MAJOR_EVENT_SUBSCRIPTION_FIELDS = `
     }
 `;
 
+const SESSION_FIELDS = 'id name emoji startDate endDate locationName';
+const SWITCH_FIELDS = `revision ranked leaving { ${SESSION_FIELDS} } joining { ${SESSION_FIELDS} }`;
+const SCHEDULE_CHANGE_FIELDS = `
+  kind revision reviewed previousName replacementId previousStart previousEnd previousLocation
+  majorEventId ranked confirmed restriction
+  event { ${SESSION_FIELDS} } conflicts { ${SESSION_FIELDS} }
+`;
 const CURRENT_USER_MY_DAY_FIELDS = `
   generatedAt
     selectedDate
     minimumDate
     hasContent
+    changes { ${SCHEDULE_CHANGE_FIELDS} }
     currentEvent {
       id
       name
@@ -1829,6 +1837,10 @@ export const USER_MCP_SELECTIONS = {
   currentUserMajorEventSubscriptions: `id majorEventId subscriptionStatus amountPaid paymentDate paymentTier imageLicenseAgreementAccepted selectedEvents { id } majorEvent { id isPaymentRequired }`,
   currentUserMajorEventFeed: CURRENT_USER_MAJOR_EVENT_FEED_FIELDS,
   currentUserMajorEventSubscription: CURRENT_USER_MAJOR_EVENT_SUBSCRIPTION_FIELDS,
+  currentUserScheduleChanges: SCHEDULE_CHANGE_FIELDS,
+  scheduleAlternatives: `name events { ${SESSION_FIELDS} }`,
+  reviewStandaloneSwitch: SWITCH_FIELDS,
+  reviewMajorSwitch: SWITCH_FIELDS,
   currentUserMyDay: CURRENT_USER_MY_DAY_FIELDS,
   currentUserParticipationEvents: CURRENT_USER_STANDALONE_EVENT_SUBSCRIPTIONS_FIELDS,
   currentUserProfileContext: `sub email preferredUsername authenticatedUser { sub preferredUsername email roles permissions oidcScopes scopes } user { id name email } person { id name email phone identityDocument academicId }`,

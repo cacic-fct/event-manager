@@ -1,6 +1,7 @@
-import { Injectable, type MessageEvent } from '@nestjs/common';
+import { Inject, Injectable, type MessageEvent } from '@nestjs/common';
 import { createHmac, createHash } from 'node:crypto';
 import Redis from 'ioredis';
+import { REALTIME_REDIS } from '../redis/redis.provider';
 import { Observable } from 'rxjs';
 
 const REPLAY_TTL_SECONDS = 15 * 60;
@@ -46,7 +47,7 @@ interface StoredSseEvent {
 export class SseReplayService {
   private readonly cursorSecret = this.readCursorSecret();
 
-  constructor(private readonly redis: Redis) {}
+  constructor(@Inject(REALTIME_REDIS) private readonly redis: Redis) {}
 
   scope(channel: string, ...parts: readonly (string | undefined | null)[]): string {
     const material = JSON.stringify([channel, ...parts.map((part) => part ?? '')]);

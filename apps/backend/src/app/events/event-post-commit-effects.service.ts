@@ -1,6 +1,11 @@
+import { InjectQueue } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import { buildBullMqJobId } from '../queues/bullmq-job-id';
+import { EVENT_SCHEDULE_QUEUE, type EventInformationJob } from './event-subscriber-information';
 import { formatEventLocation } from '@cacic-fct/shared-utils';
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { EventType, Prisma, PublicationState } from '@prisma/client';
+import { isDeepStrictEqual } from 'node:util';
 import { OnlineAttendanceNotificationJobsService } from '../attendance/online-attendance-notification-jobs.service';
 import { ANONYMOUS_AUDIENCE, audienceContext } from '../audiences/audience-context';
 import { PrismaService } from '../prisma/prisma.service';
@@ -45,6 +50,7 @@ export interface EventGroupPostCommitRecord {
 
 export interface PostCommitSyncOptions {
   throwOnSearchError?: boolean;
+  throwOnRealtimeError?: boolean;
 }
 
 const EVENT_EFFECTS_SELECT = {
@@ -81,7 +87,7 @@ const EVENT_GROUP_EFFECTS_SELECT = {
 } satisfies Prisma.EventGroupSelect;
 
 @Injectable()
-export class EventPostCommitEffectsService {
+export class EventPostCommitEffectsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(EventPostCommitEffectsService.name);
 
   constructor(
@@ -95,7 +101,94 @@ export class EventPostCommitEffectsService {
       scope: (channel) => channel,
       publish: async () => ({}),
     },
+    @Optional() @InjectQueue(EVENT_SCHEDULE_QUEUE) private readonly queue?: Queue<EventInformationJob>,
   ) {}
+
+  private schedulePoll?: NodeJS.Timeout;
+  private drainingScheduleNotices = false;
+
+  onModuleInit() {
+    if (!this.queue) return;
+    this.schedulePoll = setInterval(() => void this.flushScheduleNotices(), 30_000);
+    this.schedulePoll.unref();
+    this.requestScheduleNoticeFlush();
+  }
+
+  requestScheduleNoticeFlush() {
+    if (this.schedulePoll) void this.flushScheduleNotices();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.schedulePoll);
+    this.schedulePoll = undefined;
+  }
+
+  private async flushScheduleNotices() {
+    if (this.drainingScheduleNotices) return;
+    this.drainingScheduleNotices = true;
+    try {
+      // Older replicas may still commit to the previous outbox during a rolling deployment.
+      await this.prisma.$executeRaw`
+        WITH batch AS (
+          SELECT "eventId", "revision", "canceled"
+          FROM "EventScheduleNotificationOutbox"
+          ORDER BY "revision", "eventId", "canceled"
+          LIMIT 50 FOR UPDATE SKIP LOCKED
+        ), moved AS (
+          DELETE FROM "EventScheduleNotificationOutbox" AS old USING batch
+          WHERE (old."eventId", old."revision", old."canceled") =
+                (batch."eventId", batch."revision", batch."canceled")
+          RETURNING old."eventId", old."revision", old."canceled"
+        )
+        INSERT INTO "EventScheduleDeliveryOutbox" ("eventId", "revision", "canceled")
+        SELECT "eventId", "revision", "canceled" FROM moved ON CONFLICT DO NOTHING
+      `;
+      const pending = await this.prisma.eventScheduleDeliveryOutbox.findMany({
+        where: { nextDispatchAt: { lte: new Date() } },
+        orderBy: [{ nextDispatchAt: 'asc' }, { revision: 'asc' }, { eventId: 'asc' }, { canceled: 'asc' }],
+        take: 50,
+      });
+      for (const item of pending) {
+        if (!this.schedulePoll) break;
+        await this.dispatchScheduleNotice(item);
+      }
+    } catch {
+      this.logger.warn('Não foi possível consultar os avisos de programação pendentes.');
+    } finally {
+      this.drainingScheduleNotices = false;
+    }
+  }
+
+  private async dispatchScheduleNotice(item: {
+    eventId: string;
+    revision: Date;
+    canceled: boolean;
+    nextDispatchAt: Date;
+  }) {
+    const { eventId, revision, canceled, nextDispatchAt } = item;
+    try {
+      const claim = await this.prisma.eventScheduleDeliveryOutbox.updateMany({
+        where: { eventId, revision, canceled, nextDispatchAt },
+        data: { nextDispatchAt: new Date(Date.now() + 60_000) },
+      });
+      if (!claim.count) return;
+      const change = canceled ? 'CANCELED' : 'RESCHEDULED';
+      const version = revision.toISOString();
+      await this.queue?.add(
+        'schedule-change',
+        { eventId, revision: version, change },
+        {
+          jobId: buildBullMqJobId('schedule-change', eventId, version, change),
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 30000 },
+          removeOnComplete: true,
+          removeOnFail: true,
+        },
+      );
+    } catch {
+      this.logger.warn('O aviso de programação permanece pendente para uma nova tentativa.');
+    }
+  }
 
   async upsertEvent(event: EventPostCommitRecord): Promise<void> {
     try {
@@ -141,30 +234,53 @@ export class EventPostCommitEffectsService {
       return;
     }
 
-    try {
-      await this.runAsSystem(async () => {
-        const events = await this.prisma.event.findMany({
-          where: { id: { in: uniqueIds } },
-          select: EVENT_EFFECTS_SELECT,
-        });
-        const eventsById = new Map(events.map((event) => [event.id, event]));
+    const projections = this.runAsSystem(() => this.syncEventProjections(uniqueIds, options));
+    if (options.throwOnRealtimeError) {
+      const results = await Promise.allSettled([projections, this.publishInvalidations('event', true)]);
+      const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, 'Falha na atualização do catálogo de atividades.');
+      return;
+    }
 
-        await this.sitemap.refresh();
-        await Promise.all(
-          uniqueIds.map(async (eventId) => {
-            const event = eventsById.get(eventId);
-            if (!event || event.deletedAt) {
-              if (options.throwOnSearchError) await this.typesenseSearch.deleteEvent(eventId, true);
-              else await this.typesenseSearch.deleteEvent(eventId);
-              return;
-            }
-            await this.upsertEventSearchDocument(event, options.throwOnSearchError);
-            await this.onlineAttendanceNotifications.scheduleEvent(event);
-          }),
-        );
-      });
+    try {
+      await projections;
     } finally {
       await this.publishInvalidationsBestEffort('event');
+    }
+  }
+
+  private async syncEventProjections(eventIds: string[], options: PostCommitSyncOptions): Promise<void> {
+    const throwOnSearchError = options.throwOnSearchError && this.typesenseSearch.isEnabled();
+    const fetchEvents = async () => {
+      const events = await this.prisma.event.findMany({
+        where: { id: { in: eventIds } },
+        select: EVENT_EFFECTS_SELECT,
+      });
+      return new Map(events.map((event) => [event.id, event]));
+    };
+
+    await this.sitemap.refresh();
+    const events = await fetchEvents();
+    const results = await Promise.allSettled(
+      eventIds.map(async (eventId) => {
+        const event = events.get(eventId);
+        if (!event || event.deletedAt) {
+          if (throwOnSearchError) await this.typesenseSearch.deleteEvent(eventId, true);
+          else await this.typesenseSearch.deleteEvent(eventId);
+          return;
+        }
+        await this.upsertEventSearchDocument(event, throwOnSearchError);
+        await this.onlineAttendanceNotifications.scheduleEvent(event);
+      }),
+    );
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) throw failure.reason;
+
+    // A concurrent edit or deletion can finish projecting while this worker writes an older snapshot.
+    // Keep the durable work pending so the next attempt projects the current state.
+    if (options.throwOnSearchError && !isDeepStrictEqual(events, await fetchEvents())) {
+      throw new Error('As atividades mudaram durante a atualização das projeções de programação.');
     }
   }
 
@@ -233,15 +349,20 @@ export class EventPostCommitEffectsService {
     }
   }
 
-  private async publishInvalidations(domain: 'event' | 'event-group'): Promise<void> {
+  private async publishInvalidations(domain: 'event' | 'event-group', throwOnError = false): Promise<void> {
     const payload = {
       type: 'CATALOG_INVALIDATED',
       domain,
       occurredAt: new Date().toISOString(),
     };
+    const options: [] | [{ throwOnError: boolean }] = throwOnError ? [{ throwOnError }] : [];
     await Promise.all([
-      this.realtime.publish(this.realtime.scope('admin-workspace'), payload),
-      this.realtime.publish(this.realtime.scope(PUBLIC_CATALOG_REALTIME_CHANNEL), createPublicCatalogInvalidation()),
+      this.realtime.publish(this.realtime.scope('admin-workspace'), payload, ...options),
+      this.realtime.publish(
+        this.realtime.scope(PUBLIC_CATALOG_REALTIME_CHANNEL),
+        createPublicCatalogInvalidation(),
+        ...options,
+      ),
     ]);
   }
 

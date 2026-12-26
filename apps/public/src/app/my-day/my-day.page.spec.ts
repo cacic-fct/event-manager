@@ -59,6 +59,30 @@ describe('MyDayPage', () => {
     vi.useRealTimers();
   });
 
+  it('puts changes after the other urgent rows and keeps offline notices readable', () => {
+    const data = myDayFixture();
+    data.changes = [
+      {
+        revision: 'r',
+        reviewed: true,
+        kind: 'CANCELED',
+        confirmed: true,
+        ranked: false,
+        conflicts: [],
+        event: { id: 'changed', name: 'Oficina de design', emoji: '🎨' },
+      },
+    ];
+    state.set({ status: 'ready', data, offline: false });
+    fixture.detectChanges();
+    const section: HTMLElement = fixture.nativeElement.querySelector('.attention-list');
+    expect(section.lastElementChild?.textContent).toContain('Atividade cancelada');
+    expect(section.lastElementChild?.getAttribute('href')).toContain('schedule-changes?atividade=changed');
+    state.set({ status: 'ready', data, offline: true });
+    fixture.detectChanges();
+    expect(section.lastElementChild?.textContent).toContain('Oficina de design');
+    expect(section.lastElementChild?.getAttribute('href')).toBeNull();
+  });
+
   it('renders the approved now, next, attention, weather, and later hierarchy', () => {
     const text = fixture.nativeElement.textContent;
 

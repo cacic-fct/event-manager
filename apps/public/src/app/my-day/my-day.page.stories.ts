@@ -192,3 +192,18 @@ export const LecturerNextSession: Story = {
     await expect(canvas.getByText('Preparar minha participação', { exact: true })).toBeVisible();
   },
 };
+
+export const ScheduleChange: Story = {
+  args: { scheduleChange: true, currentEvent: false, attentionCount: 0, weatherCount: 0 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('link', { name: /Novo horário/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('schedule-changes'),
+    );
+  },
+};
+
+export const OfflineChange: Story = {
+  args: { scheduleChange: true, state: 'offline' },
+};

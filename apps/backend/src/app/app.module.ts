@@ -1,3 +1,6 @@
+import { EventCancellationResolver } from './events/event-cancellation.resolver';
+import { ScheduleImpactResolver } from './events/schedule-impact.resolver';
+import { ScheduleRecoveryResolver } from './current-user/recovery/resolver';
 import { McpUserWriteController, McpUserWriteSessionGuard } from './mcp/user-operations/write.controller';
 import { UserMcpWriteService } from './mcp/user-operations/write-service';
 import { UserMcpWriteBridge } from './mcp/user-operations/write-bridge';
@@ -31,8 +34,9 @@ import { EventPreparationResolver } from './events/event-preparation.resolver';
 import { EventManualNotificationResolver } from './events/event-manual-notification.resolver';
 import { EventManualNotificationProcessor } from './events/event-manual-notification.processor';
 import { EVENT_MANUAL_NOTIFICATION_QUEUE } from './events/event-manual-notification';
-import { EVENT_INFORMATION_QUEUE } from './events/event-subscriber-information';
+import { EVENT_INFORMATION_QUEUE, EVENT_SCHEDULE_QUEUE } from './events/event-subscriber-information';
 import { EventSubscriberInformationResolver } from './events/event-subscriber-information.resolver';
+import { EventScheduleProcessor } from './events/event-schedule.processor';
 import { EventInformationProcessor } from './events/event-information.processor';
 import { TicketsResolver } from './tickets/tickets.resolver';
 import { DataTransferController } from './data-transfer/data-transfer.controller';
@@ -305,7 +309,7 @@ import { TurnstileService } from './turnstile/turnstile.service';
 import { RateLimitGuard } from './rate-limit/rate-limit.guard';
 import { RateLimitService } from './rate-limit/rate-limit.service';
 import { validateBackendEnvironment } from './config/environment.validation';
-import { redisProvider } from './redis/redis.provider';
+import { realtimeRedisProvider, redisProvider } from './redis/redis.provider';
 import { createNoopQueueProviders } from './queues/noop-queue.providers';
 import { BackendFeatureFlagService } from './feature-flags/backend-feature-flags';
 import { ServerVersionResolver } from './server-version/server-version.resolver';
@@ -378,6 +382,7 @@ const backendQueueNames = [
   AUDIT_LOG_RETENTION_QUEUE,
   'weather',
   EVENT_INFORMATION_QUEUE,
+  EVENT_SCHEDULE_QUEUE,
   EVENT_MANUAL_NOTIFICATION_QUEUE,
   DASHBOARD_INSIGHTS_QUEUE,
   PUBLIC_PLATFORM_STATS_QUEUE,
@@ -399,7 +404,7 @@ const queueImports = useInMemoryTestInfra
       }),
       BullModule.registerQueue({ name: AUDIT_LOG_RETENTION_QUEUE }),
       BullModule.registerQueue({ name: MCP_ADMIN_MAINTENANCE_QUEUE }),
-      BullModule.registerQueue({ name: EVENT_INFORMATION_QUEUE }),
+      BullModule.registerQueue({ name: EVENT_INFORMATION_QUEUE }, { name: EVENT_SCHEDULE_QUEUE }),
       BullModule.registerQueue({
         name: 'weather',
       }),
@@ -447,6 +452,7 @@ const queueProcessorProviders = useInMemoryTestInfra
       CertificateIssuanceJobsProcessor,
       OnlineAttendanceNotificationJobsProcessor,
       EventInformationProcessor,
+      EventScheduleProcessor,
       EventManualNotificationProcessor,
       LgpdStorageCleanupProcessor,
       PrizeDrawNotificationJobsProcessor,
@@ -672,6 +678,9 @@ const schedulerProviders = useInMemoryTestInfra
     CurrentUserSubscriptionFeedResolver,
     CurrentUserDefaultRedirectResolver,
     CurrentUserMyDayResolver,
+    ScheduleRecoveryResolver,
+    ScheduleImpactResolver,
+    EventCancellationResolver,
     SportsTournamentMutationsResolver,
     SportsTeamMutationsResolver,
     SportsMatchAdminMutationsResolver,
@@ -820,6 +829,7 @@ const schedulerProviders = useInMemoryTestInfra
     RateLimitGuard,
     RateLimitService,
     redisProvider,
+    realtimeRedisProvider,
     ...queueProviders,
     ...queueProcessorProviders,
     ...schedulerProviders,

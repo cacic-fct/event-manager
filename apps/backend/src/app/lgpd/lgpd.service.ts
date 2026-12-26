@@ -31,6 +31,7 @@ import {
   LGPD_ACCOUNT_USER_SELECT,
   LGPD_CERTIFICATE_SELECT,
   LGPD_EVENT_ATTENDANCE_SELECT,
+  LGPD_EVENT_CANCELLATION_SELECT,
   LGPD_EVENT_DRAFT_SELECT,
   LGPD_EVENT_GROUP_SUBSCRIPTION_SELECT,
   LGPD_EVENT_INTEREST_SELECT,
@@ -79,6 +80,7 @@ export class LgpdService {
       accountUserMerges,
       externalAccountMergeOperations,
       eventSubscriptions,
+      eventCancellations,
       eventInterests,
       eventGroupSubscriptions,
       majorEventSubscriptions,
@@ -155,6 +157,13 @@ export class LgpdService {
             where: { personId: { in: personIds } },
             select: LGPD_EVENT_SUBSCRIPTION_SELECT,
             orderBy: { createdAt: 'desc' },
+          })
+        : Promise.resolve([]),
+      personIds.length > 0
+        ? this.prisma.eventCancellationParticipant.findMany({
+            where: { personId: { in: personIds } },
+            select: LGPD_EVENT_CANCELLATION_SELECT,
+            orderBy: [{ eventId: 'asc' }, { personId: 'asc' }],
           })
         : Promise.resolve([]),
       personIds.length > 0
@@ -275,6 +284,7 @@ export class LgpdService {
       people: { records: people.map((person) => mapPersonForExport(person)) },
       interests: { records: selectManyForExport(eventInterests, LGPD_EVENT_INTEREST_SELECT) },
       subscriptions: {
+        eventCancellations: selectManyForExport(eventCancellations, LGPD_EVENT_CANCELLATION_SELECT),
         eventSubscriptions: selectManyForExport(eventSubscriptions, LGPD_EVENT_SUBSCRIPTION_SELECT),
         eventGroupSubscriptions: selectManyForExport(eventGroupSubscriptions, LGPD_EVENT_GROUP_SUBSCRIPTION_SELECT),
         majorEventSubscriptions: selectManyForExport(majorEventSubscriptions, LGPD_MAJOR_EVENT_SUBSCRIPTION_SELECT),

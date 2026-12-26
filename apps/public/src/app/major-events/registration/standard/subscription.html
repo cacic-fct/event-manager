@@ -26,6 +26,9 @@
     <p class="header-date">{{ dateLine() }}</p>
   </app-event-detail-heading>
 
+  @if (recovery()) {
+  <p>A troca mantém sua faixa e seu pagamento.</p>
+  }
   <mat-chip-set aria-label="Resumo da inscrição">
     @if (!showingTierStep() && decisions().includesEvents && effectiveCategoryLimits().course !== null) {
     <mat-chip> {{ courseCount() }} / {{ effectiveCategoryLimits().course }} minicursos </mat-chip>
@@ -103,7 +106,7 @@
         automaticSelectionErrors().length > 0 ||
         currentUserSubscription() === undefined ||
         (currentUserSubscription()?.subscriptionStatus === 'CONFIRMED' &&
-          !confirmedSportsOnlySubscription() &&
+          !recovery() && !confirmedSportsOnlySubscription() &&
           !needsImageLicenseAgreement()) ||
         subscriptionCooldownSeconds() > 0
       "

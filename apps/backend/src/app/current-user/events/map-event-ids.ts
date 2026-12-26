@@ -160,7 +160,7 @@ export function activeScopedManagerGrantWhere(
   };
 }
 
-function currentUserSportsMatchWhere(personId: string): Prisma.SportsMatchWhereInput {
+export function currentUserSportsMatchWhere(personId: string): Prisma.SportsMatchWhereInput {
   return {
     deletedAt: null,
     category: {

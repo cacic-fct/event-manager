@@ -3,21 +3,23 @@ import { EventInformationProcessor } from './event-information.processor';
 
 describe('subscriber information notification delivery', () => {
   const data = { eventId: 'event', revision: new Date().toISOString() };
-  let prisma: { event: { findFirst: jest.Mock }; people: { findMany: jest.Mock } };
+  let prisma: {
+    event: { findFirst: jest.Mock };
+    people: { findMany: jest.Mock };
+  };
   let notifications: { mapPersonToRecipient: jest.Mock; notifyEventSubscriberInformation: jest.Mock };
   let processor: EventInformationProcessor;
+  const schedule = { notifyScheduleChange: jest.fn() };
   beforeEach(() => {
     prisma = {
       event: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({
-            id: 'event',
-            name: 'Evento',
-            subscriberInformation: 'https://example.org/private',
-            majorEventId: null,
-            autoSubscribe: false,
-          }),
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'event',
+          name: 'Evento',
+          subscriberInformation: 'https://example.org/private',
+          majorEventId: null,
+          autoSubscribe: false,
+        }),
       },
       people: { findMany: jest.fn().mockResolvedValue([{ id: 'person', userId: 'user', name: 'Participante' }]) },
     };
@@ -25,18 +27,23 @@ describe('subscriber information notification delivery', () => {
       mapPersonToRecipient: jest.fn().mockReturnValue({ subscriberId: 'user' }),
       notifyEventSubscriberInformation: jest.fn().mockResolvedValue(true),
     };
-    processor = new EventInformationProcessor(
-      prisma as never,
-      notifications as never,
-      {
-        principalForStoredUser: async () => ({
-          personIds: ['person'],
-          isUnesp: false,
-          verifiedCourseCode: null,
-          bypass: false,
-        }),
-      } as never,
-    );
+    const audiences = {
+      principalForStoredUser: async () => ({
+        personIds: ['person'],
+        isUnesp: false,
+        verifiedCourseCode: null,
+        bypass: false,
+      }),
+    } as never;
+    schedule.notifyScheduleChange.mockReset();
+    processor = new EventInformationProcessor(prisma as never, notifications as never, audiences, schedule as never);
+  });
+
+  it('forwards schedule jobs already present in the subscriber-information queue', async () => {
+    const legacy = { ...data, change: 'CANCELED' };
+    await processor.process({ data: legacy } as never);
+    expect(schedule.notifyScheduleChange).toHaveBeenCalledWith(legacy);
+    expect(notifications.notifyEventSubscriberInformation).not.toHaveBeenCalled();
   });
 
   it('drops jobs superseded by a newer revision, removed content, or an unpublished event', async () => {

@@ -1,0 +1,121 @@
+<button
+  #previewTrigger
+  mat-button
+  class="trigger"
+  type="button"
+  [attr.aria-expanded]="!!result()"
+  (click)="result() ? clear() : preview()"
+  [disabled]="loading()">
+  <span class="trigger-content">
+    <mat-icon class="symbol">query_stats</mat-icon>
+    <strong>{{ loading() ? 'Calculando impacto…' : 'Simular impacto' }}</strong>
+    <mat-icon>{{ result() ? 'expand_less' : 'chevron_right' }}</mat-icon>
+  </span>
+</button>
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Calculando impacto" />
+}
+@if (error()) {
+  <p role="alert">{{ error() }}</p>
+}
+@if (result(); as impact) {
+  <section aria-live="polite">
+    <header>
+      <lib-twemoji [emoji]="emoji() || '📅'" aria-hidden="true" />
+      <div>
+        <h3>{{ name() || 'Programação' }}</h3>
+        <p>
+          {{ impact.participants }} {{ impact.participants === 1 ? 'inscrito' : 'inscritos' }}
+          @if (impact.pending) {
+            e {{ impact.pending }} pendentes
+          }
+          @if (group()) {
+            em {{ impact.sessions }} atividades
+          }
+        </p>
+      </div>
+    </header>
+    @if (impact.scenarios[0]; as proposed) {
+      <p class="summary">
+        @if (proposed.newConflicts) {
+          <strong
+            >Novo conflito de horário para {{ proposed.newConflicts }}
+            {{ proposed.newConflicts === 1 ? 'pessoa' : 'pessoas' }}.</strong
+          >
+        } @else {
+          <strong>Nenhum novo conflito entre inscritos.</strong>
+        }
+        @if (proposed.resolved) {
+          {{ proposed.resolved }} ficam sem conflitos.
+        }
+      </p>
+      <div class="comparison">
+        <div class="legend">
+          <span>{{ group() ? 'Período do grupo' : 'Horário' }}</span>
+          <span>Com conflito</span>
+        </div>
+        @for (row of ordered(); track row.startDate) {
+          <div class="scenario" [class.selected]="row === proposed">
+            <div class="line">
+              <span>
+                <strong>{{ row.startDate | date: 'HH:mm' }} - {{ row.endDate | date: 'HH:mm' }}</strong>
+                <small
+                  >{{ row.startDate | date: 'dd/MM' }}
+                  @if ((row.startDate | date: 'yyyyMMdd') !== (row.endDate | date: 'yyyyMMdd')) {
+                    a {{ row.endDate | date: 'dd/MM' }}
+                  }
+                  @if (row === proposed) {
+                    {{ group() ? ' (atual)' : ' (proposta)' }}
+                  }
+                </small>
+              </span>
+              <span class="track" aria-hidden="true"
+                ><span [style.width.%]="(100 * row.conflicts) / peak()"></span
+              ></span>
+              <strong>{{ row.conflicts }}</strong>
+            </div>
+            @if (row.rooms.length) {
+              <div class="collision"><mat-icon>meeting_room</mat-icon> Mesma sala que {{ row.rooms.join(', ') }}</div>
+            }
+            @if (row.speakers.length) {
+              <div class="collision">
+                <mat-icon>record_voice_over</mat-icon> Mesmo palestrante de {{ row.speakers.join(', ') }}
+              </div>
+            }
+          </div>
+        }
+      </div>
+      @if (!group() && best(); as alternative) {
+        <button mat-stroked-button type="button" (click)="apply(proposed, alternative)">
+          Usar {{ alternative.startDate | date: 'dd/MM, HH:mm' }} ({{ alternative.conflicts }} com conflito)
+        </button>
+      }
+    } @else {
+      <p>Não há atividades acessíveis para comparar.</p>
+    }
+    @if (impact.warnings.length) {
+      <h4>Regras de participação</h4>
+      <ul>
+        @for (warning of impact.warnings; track warning) {
+          <li>{{ warning }}</li>
+        }
+      </ul>
+    }
+    @if (impact.scoped) {
+      <p class="note">Comparação limitada às suas permissões.</p>
+    }
+    <details>
+      <summary>Como calculamos</summary>
+      @if (group()) {
+        <p>Os horários do grupo se deslocam juntos.</p>
+      }
+      <p>Comparamos atividades publicadas ou agendadas. Salas com o mesmo nome contam como um único local.</p>
+    </details>
+  </section>
+}
+@if (previous(); as original) {
+  <div class="undo" role="status">
+    Horário alterado no formulário.
+    <button type="button" mat-button (click)="restore(original)">Desfazer</button>
+  </div>
+}

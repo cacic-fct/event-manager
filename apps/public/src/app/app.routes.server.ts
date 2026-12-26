@@ -2,6 +2,7 @@ import { RenderMode, ServerRoute } from '@angular/ssr';
 import { NOINDEX_HEADERS, shouldNoindexPublicPath } from './search-indexing';
 
 const routes: ServerRoute[] = [
+  { path: 'schedule-changes', renderMode: RenderMode.Client },
   {
     path: '',
     renderMode: RenderMode.Prerender,

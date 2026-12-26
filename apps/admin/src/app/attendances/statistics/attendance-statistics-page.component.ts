@@ -499,7 +499,7 @@ export class AttendanceStatisticsPageComponent implements AfterViewInit, OnDestr
       hour: '2-digit',
       minute: '2-digit',
     });
-    return `${formatter.format(new Date(window.start))} – ${formatter.format(new Date(window.end))}`;
+    return `${formatter.format(new Date(window.start))} - ${formatter.format(new Date(window.end))}`;
   }
 }
 

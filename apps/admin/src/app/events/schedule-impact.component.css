@@ -1,0 +1,135 @@
+:host {
+  display: block;
+  min-width: 0;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  font: var(--mat-sys-body-medium);
+  font-variant-numeric: tabular-nums;
+}
+.trigger-content,
+header,
+.line,
+.legend,
+.collision,
+.undo {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.trigger {
+  width: 100%;
+  min-height: 48px;
+  border-radius: inherit;
+  text-align: left;
+}
+.trigger-content strong {
+  flex: 1;
+}
+section {
+  padding: 1rem;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+lib-twemoji {
+  --twemoji-size: 2.25rem;
+}
+h3,
+h4 {
+  font: var(--mat-sys-title-medium);
+  font-weight: 600;
+  margin: 0;
+}
+h4 {
+  margin-top: 1.25rem;
+}
+header p,
+ul {
+  margin: 0.25rem 0;
+}
+small,
+.legend,
+.note,
+header p {
+  display: block;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+.summary {
+  margin: 1rem 0 0;
+}
+.summary strong {
+  font-size: 1rem;
+}
+.comparison {
+  margin: 1.25rem 0 0.75rem;
+}
+.legend {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 0.75rem 0.4rem;
+}
+.scenario {
+  padding: 0.7rem 0.75rem;
+}
+.scenario + .scenario {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+.selected {
+  background: var(--mat-sys-surface-container-low);
+  border-radius: 8px 8px 0 0;
+}
+.line > span:first-child {
+  flex: 0 1 8rem;
+}
+.line strong:last-child {
+  min-width: 2ch;
+  text-align: right;
+}
+.track,
+.track span {
+  display: block;
+  height: 0.45rem;
+  border-radius: 1rem;
+}
+.track {
+  flex: 1;
+  background: var(--mat-sys-surface-container-highest);
+}
+.track span {
+  background: var(--mat-sys-secondary);
+}
+.selected .track span {
+  background: var(--mat-sys-primary);
+}
+.collision {
+  gap: 0.4rem;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-error);
+  margin-top: 0.5rem;
+}
+.collision mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  flex: none;
+}
+.note {
+  margin-bottom: 0;
+}
+ul {
+  padding-left: 1rem;
+}
+.undo,
+[role='alert'] {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  flex-wrap: wrap;
+}
+details {
+  margin-top: 0.75rem;
+  font: var(--mat-sys-body-small);
+}
+summary {
+  cursor: pointer;
+  color: var(--mat-sys-primary);
+}

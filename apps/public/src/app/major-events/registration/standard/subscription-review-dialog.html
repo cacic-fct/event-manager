@@ -19,8 +19,8 @@
     <span>
       <small>Modalidade selecionada</small>
       <strong>
-        {{ data.paymentTier }}@if (selectedPaymentTier; as tier) { - {{ tier.value / 100 | currency: 'BRL' : 'symbol' :
-        '1.2-2' : 'pt-BR' }} }
+        {{ data.paymentTier }}@if (!data.recovery && selectedPaymentTier; as tier) { - {{ tier.value / 100 | currency:
+        'BRL' : 'symbol' : '1.2-2' : 'pt-BR' }} }
       </strong>
     </span>
   </section>
@@ -86,5 +86,7 @@
 
 <mat-dialog-actions align="end">
   <button mat-button type="button" (click)="close()">Voltar e editar</button>
-  <button mat-flat-button type="button" (click)="confirm()">Confirmar inscrição</button>
+  <button mat-flat-button type="button" (click)="confirm()">
+    {{ data.recovery ? 'Revisar troca' : 'Confirmar inscrição' }}
+  </button>
 </mat-dialog-actions>

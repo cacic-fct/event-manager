@@ -12,7 +12,7 @@ describe('admin event context GraphQL contract', () => {
       const schema = await module.get(GraphQLSchemaFactory).create([EventContextResolver]);
       const printed = printSchema(schema);
       expect(printed).toContain(
-        'adminEventContextPage(parentKind: AdminEventContextKind, parentId: String, childKind: AdminEventContextKind, query: String, cursor: String, take: Int, startDateFrom: DateTime, startDateUntil: DateTime, isInGroup: Boolean, isInMajorEvent: Boolean): AdminEventContextPage!',
+        'adminEventContextPage(parentKind: AdminEventContextKind, parentId: String, childKind: AdminEventContextKind, query: String, cursor: String, take: Int, startDateFrom: DateTime, startDateUntil: DateTime, isInGroup: Boolean, isInMajorEvent: Boolean, includeCanceled: Boolean): AdminEventContextPage!',
       );
       const kind = schema.getType('AdminEventContextKind') as GraphQLEnumType;
       expect(kind.getValues().map((value) => value.name)).toEqual(['EVENT', 'EVENT_GROUP', 'MAJOR_EVENT']);

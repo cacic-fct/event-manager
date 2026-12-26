@@ -1011,6 +1011,7 @@ function createTransactionMock() {
       createMany: jest.fn(),
       deleteMany: jest.fn(),
     },
+    eventCancellationParticipant: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
     eventSubscription: delegate(),
     eventGroupSubscription: delegate(),
     majorEventSubscription: delegate(),

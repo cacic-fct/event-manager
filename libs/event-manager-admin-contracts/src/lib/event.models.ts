@@ -115,6 +115,7 @@ export interface EventGroup {
 }
 
 export interface Event {
+  canceledAt?: string | null;
   audience?: EventAudience;
   audienceCourseCodes?: string[];
   audienceInvitations?: EventAudienceInvitation[];
@@ -383,4 +384,33 @@ export interface PlacePresetInput {
   locationName?: string | null;
   locationInternalNotes?: string | null;
   isVirtual?: boolean;
+}
+
+export interface ImpactScenario {
+  startDate: string;
+  endDate: string;
+  conflicts: number;
+  newConflicts: number;
+  resolved: number;
+  rooms: string[];
+  speakers: string[];
+}
+
+export interface ScheduleImpact {
+  sessions: number;
+  participants: number;
+  pending: number;
+  scoped: boolean;
+  warnings: string[];
+  scenarios: ImpactScenario[];
+}
+
+export interface EventCancellationPreview {
+  revision: string;
+  name: string;
+  replacementName?: string | null;
+  replacementStart?: string | null;
+  total: number;
+  moving: number;
+  blocked: { reason: string; count: number }[];
 }

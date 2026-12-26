@@ -106,6 +106,26 @@ describe('InterruptionCoordinatorService', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith(requiredForm.target);
   });
 
+  it('keeps a required swap pending across navigation, without diverting payment or the review screen', async () => {
+    const swap = {
+      ...interruption('schedule:pending', 'NORMAL', INTERRUPTION_PRIORITY_ORDERS.SCHEDULE_CHANGE),
+      persistent: true,
+    };
+    const { service, router, events } = createService([{ resolve: () => of(swap) }]);
+    service.start();
+    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith(swap.target);
+    await settleNavigation();
+    router.navigateByUrl.mockClear();
+    for (const url of ['/schedule-changes?atividade=event', '/major-event/major/payment']) {
+      router.url = url;
+      events.next(new NavigationEnd(1, url, url));
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+    }
+    router.url = '/menu';
+    events.next(new NavigationEnd(2, router.url, router.url));
+    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith(swap.target);
+  });
+
   it('waits for a higher-priority interruption before allowing the default redirect candidate', () => {
     const interruptionResolution = new Subject<Interruption | null>();
     const defaultRedirect = interruption(

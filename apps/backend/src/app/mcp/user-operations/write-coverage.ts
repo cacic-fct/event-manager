@@ -111,6 +111,7 @@ export const USER_MCP_ADMINISTRATIVE_MUTATIONS = [
   'createEvent',
   'updateEvent',
   'cloneEvent',
+  'cancelEvent',
   'deleteEvent',
   'createEventAttendanceCollector',
   'deleteEventAttendanceCollector',

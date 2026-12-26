@@ -511,6 +511,13 @@ export const AUDIENCE_RELATIONS = {
       isRequired: true,
       ownsRelation: false,
     },
+    {
+      name: 'cancellationParticipants',
+      type: 'EventCancellationParticipant',
+      isList: true,
+      isRequired: true,
+      ownsRelation: false,
+    },
   ],
   EventDraft: [
     {
@@ -547,6 +554,24 @@ export const AUDIENCE_RELATIONS = {
     },
   ],
   PublicationPreview: [],
+  EventScheduleNotificationOutbox: [],
+  EventScheduleDeliveryOutbox: [],
+  EventCancellationParticipant: [
+    {
+      name: 'event',
+      type: 'Event',
+      isList: false,
+      isRequired: true,
+      ownsRelation: true,
+    },
+    {
+      name: 'person',
+      type: 'People',
+      isList: false,
+      isRequired: true,
+      ownsRelation: true,
+    },
+  ],
   ExternalImportRecord: [],
   EventForm: [
     {
@@ -1156,6 +1181,13 @@ export const AUDIENCE_RELATIONS = {
     {
       name: 'offlineAttendanceSubmissions',
       type: 'OfflineEventAttendanceSubmission',
+      isList: true,
+      isRequired: true,
+      ownsRelation: false,
+    },
+    {
+      name: 'eventCancellations',
+      type: 'EventCancellationParticipant',
       isList: true,
       isRequired: true,
       ownsRelation: false,
@@ -3304,6 +3336,32 @@ export const PRISMA_MODEL_IDENTITIES = {
         name: 'id',
         column: 'id',
       },
+    ],
+  },
+  EventScheduleNotificationOutbox: {
+    table: 'EventScheduleNotificationOutbox',
+    labelColumn: null,
+    idFields: [
+      { name: 'eventId', column: 'eventId' },
+      { name: 'revision', column: 'revision' },
+      { name: 'canceled', column: 'canceled' },
+    ],
+  },
+  EventScheduleDeliveryOutbox: {
+    table: 'EventScheduleDeliveryOutbox',
+    labelColumn: null,
+    idFields: [
+      { name: 'eventId', column: 'eventId' },
+      { name: 'revision', column: 'revision' },
+      { name: 'canceled', column: 'canceled' },
+    ],
+  },
+  EventCancellationParticipant: {
+    table: 'EventCancellationParticipant',
+    labelColumn: null,
+    idFields: [
+      { name: 'eventId', column: 'eventId' },
+      { name: 'personId', column: 'personId' },
     ],
   },
   ExternalImportRecord: {

@@ -221,3 +221,17 @@ mat-action-list [matListItemLine]::after {
 .secondary-section.empty-section {
   display: none;
 }
+
+.canceled-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.canceled-session strong {
+  font: var(--mat-sys-label-large);
+  color: var(--mat-sys-error);
+}
