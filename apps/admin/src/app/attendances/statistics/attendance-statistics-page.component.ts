@@ -21,7 +21,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { EventAttendanceAnalyticsSnapshot, AttendanceReviewItem } from '@cacic-fct/event-manager-admin-contracts';
 import { Permission } from '@cacic-fct/shared-permissions';
-import * as echarts from 'echarts';
+import * as echarts from '../../shared/admin-charts';
 import type { ECharts, EChartsOption } from 'echarts';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { AttendanceApiService, type AttendanceAnalyticsTimeWindow } from '../../graphql/attendance-api.service';

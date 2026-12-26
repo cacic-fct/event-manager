@@ -1,19 +1,17 @@
 import {
-  AfterViewInit,
   Component,
   ElementRef,
   InjectionToken,
   OnDestroy,
   PLATFORM_ID,
-  QueryList,
-  ViewChildren,
+  viewChildren,
   computed,
-  effect,
+  afterRenderEffect,
   inject,
   input,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import * as echarts from 'echarts';
+import * as echarts from '../shared/admin-charts';
 import type { ECharts } from 'echarts';
 import { EventFormResults } from '@cacic-fct/event-manager-admin-contracts';
 import { observeEChartsTheme, readEChartsThemeColor } from '../shared/echarts-theme-colors';
@@ -180,9 +178,8 @@ type FormResultSummary = {
     }
   `,
 })
-export class FormResultsComponent implements AfterViewInit, OnDestroy {
-  @ViewChildren('chart')
-  private chartElements?: QueryList<ElementRef<HTMLElement>>;
+export class FormResultsComponent implements OnDestroy {
+  private readonly chartElements = viewChildren<ElementRef<HTMLElement>>('chart');
 
   readonly results = input<EventFormResults | null>(null);
   readonly summary = computed(() => this.parseSummary(this.results()?.summaryJson));
@@ -195,15 +192,7 @@ export class FormResultsComponent implements AfterViewInit, OnDestroy {
   private stopObservingTheme?: () => void;
 
   constructor() {
-    effect(() => {
-      this.chartQuestions();
-      queueMicrotask(() => this.renderCharts());
-    });
-  }
-
-  ngAfterViewInit(): void {
-    this.chartElements?.changes.subscribe(() => this.renderCharts());
-    this.renderCharts();
+    afterRenderEffect(() => this.renderCharts());
   }
 
   ngOnDestroy(): void {
@@ -239,11 +228,11 @@ export class FormResultsComponent implements AfterViewInit, OnDestroy {
   }
 
   private renderCharts(): void {
-    if (!this.isBrowser || !this.chartElements) {
+    if (!this.isBrowser) {
       return;
     }
 
-    const elements = this.chartElements.toArray();
+    const elements = this.chartElements();
     const questions = this.chartQuestions();
     const activeQuestionIds = new Set(questions.map((question) => question.elementId));
     questions.forEach((question, index) => {
@@ -335,6 +324,9 @@ export class FormResultsComponent implements AfterViewInit, OnDestroy {
     existing?.observer.disconnect();
 
     const observer = new ResizeObserver(() => {
+      if (this.resizeObservers.get(questionId)?.element !== element) {
+        return;
+      }
       const chart = this.charts.get(questionId);
       if (chart) {
         chart.resize();

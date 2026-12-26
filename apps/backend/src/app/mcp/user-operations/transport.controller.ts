@@ -3,7 +3,7 @@ import { UserMcpWriteBridge } from './write-bridge';
 import { UserMcpRestWrites } from './write-rest';
 import { McpReadUploads } from '../shared/read-uploads';
 import { USER_MCP_LABELS } from './labels';
-import { McpServer } from '@modelcontextprotocol/server';
+import type { McpServer } from '@modelcontextprotocol/server';
 import {
   All,
   Controller,
@@ -56,6 +56,7 @@ export class McpUserToolServer {
       return user;
     };
     const owner = JSON.stringify([this.config.resourceUrl, user?.sub ?? null, user ? user.claims['azp'] : request.ip]);
+    const { McpServer } = await import('@modelcontextprotocol/server');
     const server = new McpServer(
       { name: 'cacic-event-manager-user', version: '1.0.0' },
       {

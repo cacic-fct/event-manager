@@ -15,7 +15,10 @@ for (const appName of ['public', 'admin']) {
     ts.ScriptTarget.Latest,
     true,
   );
-  const handlers = source.statements.flatMap((statement) => {
+  const factory = source.statements.find(
+    (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'createPublicApp',
+  );
+  const handlers = (factory?.body.statements ?? source.statements).flatMap((statement) => {
     if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression)) {
       return [];
     }
@@ -47,6 +50,8 @@ for (const appName of ['public', 'admin']) {
         join: path.join,
         basename: path.basename,
         browserDistFolder: '/test/browser',
+        indexFiles: ['index.html', 'index.csr.html'],
+        readShells: [async () => '<html></html>'],
         applyCspToHtmlResponse: async (response) => response,
         publicCspPolicy: {},
         adminCspPolicy: {},

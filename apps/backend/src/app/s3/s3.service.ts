@@ -9,7 +9,6 @@ import {
   PutObjectCommand,
   GetBucketVersioningCommand,
 } from '@aws-sdk/client-s3';
-import { Upload } from '@aws-sdk/lib-storage';
 import { Readable } from 'stream';
 
 export interface S3Config {
@@ -137,6 +136,7 @@ export class S3Service implements OnModuleDestroy {
   ): Promise<{ key: string; size: number }> {
     try {
       const { s3Client, bucketName } = this.requireConfig();
+      const { Upload } = await import('@aws-sdk/lib-storage');
       const upload = new Upload({
         client: s3Client,
         params: {

@@ -1,7 +1,7 @@
 import { AdminMcpOperationTools } from './admin-operations/tools';
 import { ADMIN_MCP_OPERATIONS } from './admin-operations/catalog';
 import { adminToolName } from './admin-operations/graphql-bridge';
-import { McpServer } from '@modelcontextprotocol/server';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { All, Controller, Get, Injectable, Logger, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -45,6 +45,7 @@ export class McpAdminToolServer {
   ) {}
 
   async create(user: AuthenticatedUser, execute: ExecuteMcpTool): Promise<McpServer> {
+    const { McpServer } = await import('@modelcontextprotocol/server');
     const server = new McpServer(
       { name: 'cacic-event-manager-admin', version: '1.0.0' },
       {

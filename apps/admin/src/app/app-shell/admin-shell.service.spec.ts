@@ -23,7 +23,7 @@ describe('ShellService', () => {
   let eventGroupsService: { loadEventGroups: ReturnType<typeof vi.fn> };
   let peopleService: { searchPeople: ReturnType<typeof vi.fn> };
   let placePresetsService: { loadPlacePresets: ReturnType<typeof vi.fn> };
-  let certificatesService: { loadInitialData: ReturnType<typeof vi.fn> };
+  let certificatesService: { loadCertificateTemplates: ReturnType<typeof vi.fn> };
   let mergeCandidatesService: { scanMergeCandidates: ReturnType<typeof vi.fn> };
   let ui: ShellUiService;
   let service: ShellService;
@@ -43,7 +43,7 @@ describe('ShellService', () => {
     eventGroupsService = { loadEventGroups: vi.fn().mockResolvedValue(undefined) };
     peopleService = { searchPeople: vi.fn().mockResolvedValue(undefined) };
     placePresetsService = { loadPlacePresets: vi.fn().mockResolvedValue(undefined) };
-    certificatesService = { loadInitialData: vi.fn().mockResolvedValue(undefined) };
+    certificatesService = { loadCertificateTemplates: vi.fn().mockResolvedValue(undefined) };
     mergeCandidatesService = { scanMergeCandidates: vi.fn().mockResolvedValue(undefined) };
 
     TestBed.configureTestingModule({
@@ -79,7 +79,7 @@ describe('ShellService', () => {
     expect(eventsService.loadEvents).not.toHaveBeenCalled();
     expect(eventsService.loadMajorEventsForEvent).not.toHaveBeenCalled();
     expect(placePresetsService.loadPlacePresets).toHaveBeenCalledTimes(1);
-    expect(certificatesService.loadInitialData).toHaveBeenCalledTimes(1);
+    expect(certificatesService.loadCertificateTemplates).not.toHaveBeenCalled();
     expect(mergeCandidatesService.scanMergeCandidates).toHaveBeenCalledWith(false);
     expect(majorEventsService.loadMajorEvents).not.toHaveBeenCalled();
     expect(eventGroupsService.loadEventGroups).not.toHaveBeenCalled();

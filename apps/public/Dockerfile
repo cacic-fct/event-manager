@@ -29,15 +29,15 @@ RUN find ./apps/public ./libs -type f \
     \( -name "*.ts" -o -name "*.js" -o -name "*.html" -o -name "*.json" \) \
     -exec sed -i "s/APP_VERSION_PLACEHOLDER/${APP_VERSION}/g" {} +
 RUN bun x nx build public --configuration=production
+RUN mv dist/apps/public/3rdpartylicenses.txt dist/apps/public/browser/
 
 FROM node:26-alpine AS runtime
 ENV NODE_ENV=production \
   PORT=4000
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
-COPY --from=builder --chown=app:app /workspace/dist/apps/public ./
-COPY --from=builder --chown=app:app /workspace/dist/apps/public/3rdpartylicenses.txt ./browser/3rdpartylicenses.txt
+COPY --from=builder --chown=app:app --exclude=server/*.map /workspace/dist/apps/public/ ./
 
 USER app
 EXPOSE 4000
-CMD ["node", "server/server.mjs"]
+CMD ["node", "server/runtime.mjs"]

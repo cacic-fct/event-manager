@@ -1,5 +1,5 @@
 import { computed, signal, type EnvironmentProviders, type Provider } from '@angular/core';
-import { FormBuilder, FormControl, Validators } from '@angular/forms';
+import { FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import {
   EventForm,
@@ -368,7 +368,6 @@ function createFormsStoryService(formBuilder: FormBuilder, args: FormsStoryArgs)
   const selectedFormSignal = signal<EventForm | null>(selectedForm);
   const selectedResultsSignal = signal<EventFormResults | null>(selectedResults);
   const targetFilterSignal = signal<{ eventId?: string; majorEventId?: string } | null>(null);
-  const imageTextControls = new Map<string, FormControl<string>>();
   const setTargetFilter = async (filter: { eventId?: string; majorEventId?: string } | null): Promise<boolean> => {
     targetFilterSignal.set(filter);
     return true;
@@ -549,24 +548,10 @@ function createFormsStoryService(formBuilder: FormBuilder, args: FormsStoryArgs)
         descriptionImages.update((current) => current.filter((item) => item.id !== image.id));
       }
     },
-    imageTextControl: (image: FormImage, key: 'altText' | 'caption') => {
-      const cacheKey = `${image.id}:${key}`;
-      const expectedValue = image[key] ?? '';
-      const cached = imageTextControls.get(cacheKey);
-      if (cached) {
-        if (cached.value !== expectedValue) {
-          cached.setValue(expectedValue, { emitEvent: false });
-        }
-        return cached;
-      }
-      const control = new FormControl(expectedValue, { nonNullable: true });
-      control.valueChanges.subscribe((value) => {
-        descriptionImages.update((current) =>
-          current.map((item) => (item.id === image.id ? { ...item, [key]: value || undefined } : item)),
-        );
-      });
-      imageTextControls.set(cacheKey, control);
-      return control;
+    updateImageText: (imageId, key, value) => {
+      descriptionImages.update((images) =>
+        images.map((item) => (item.id === imageId ? { ...item, [key]: value || undefined } : item)),
+      );
     },
     singleImage: (image: FormImage) => [image] as const,
     addLink: (targetType: EventFormTargetType) => {

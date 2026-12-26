@@ -1,5 +1,5 @@
 import type { Logger } from '@nestjs/common';
-import Typesense from 'typesense';
+import { createRequire } from 'node:module';
 import type { Client as TypesenseClient } from 'typesense';
 import type { TypesenseNodeConfig } from './typesense-search.types';
 
@@ -26,6 +26,8 @@ export function buildTypesenseClient(input: {
     return null;
   }
 
+  // Keep client construction synchronous for providers that check isEnabled during startup.
+  const Typesense: typeof import('typesense') = createRequire(import.meta.url)('typesense');
   return new Typesense.Client({
     apiKey,
     nodes: [urlConfig],

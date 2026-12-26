@@ -54,8 +54,19 @@ describe('DocumentSeoService', () => {
     expect(document.getElementById('test-structured-data')).toBeNull();
   });
 
+  it('replaces structured data without embedding HTML in server-rendered scripts', () => {
+    const id = 'test-structured-data';
+    service.setJsonLd(id, { name: 'Anterior' });
+    const data = { name: '</script><p>Evento</p>' };
+    service.setJsonLd(id, data);
+
+    const json = document.getElementById(id)?.textContent ?? '';
+    expect(json).not.toContain('<');
+    expect(JSON.parse(json)).toEqual(data);
+  });
+
   it('writes JSON-LD with a Trusted Types-safe script element', () => {
-    const script = { id: '', type: '', replaceChildren: vi.fn() } as unknown as HTMLScriptElement;
+    const script = { id: '', type: '', appendChild: vi.fn() } as unknown as HTMLScriptElement;
     const textNode = {} as Text;
     const serverDocument = {
       getElementById: vi.fn(() => null),
@@ -75,6 +86,6 @@ describe('DocumentSeoService', () => {
     expect(script.id).toBe('test-structured-data');
     expect(script.type).toBe('application/ld+json');
     expect(serverDocument.createTextNode).toHaveBeenCalledWith('{"@type":"Event"}');
-    expect(script.replaceChildren).toHaveBeenCalledWith(textNode);
+    expect(script.appendChild).toHaveBeenCalledWith(textNode);
   });
 });

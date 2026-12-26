@@ -460,6 +460,22 @@ describe('FormsService integration', () => {
     expect(service.unsavedChanges()).toBe(false);
   });
 
+  it('tracks image text edits and restores the saved values on discard', async () => {
+    const image = { id: 'image-1', url: '/image-1', width: 640, height: 480, altText: 'Mapa' };
+    const form = createAdminEventForm({ descriptionImages: [image] });
+    formApi.getForm.mockReturnValue(of(form));
+    await service.selectFormById(form.id);
+
+    service.updateImageText(image.id, 'altText', '');
+    service.updateImageText(image.id, 'caption', 'Entrada principal');
+    expect(service.descriptionImages()[0]).toMatchObject({ altText: undefined, caption: 'Entrada principal' });
+    expect(service.unsavedChanges()).toBe(true);
+
+    service.discardChanges(false);
+    expect(service.descriptionImages()).toEqual([image]);
+    expect(service.unsavedChanges()).toBe(false);
+  });
+
   it('preserves edits made while an image removal is being saved', async () => {
     const image = {
       id: 'image-1',

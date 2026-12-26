@@ -100,6 +100,21 @@ describe('FormResultsComponent', () => {
     );
   });
 
+  it('renders once and ignores queued resize callbacks after destruction', async () => {
+    const fixture = TestBed.createComponent(FormResultsComponent);
+    fixture.componentRef.setInput('results', choiceResults());
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(echartsMock.setOption).toHaveBeenCalledOnce();
+    const chart = echartsMock.init.mock.results[0].value;
+    fixture.destroy();
+    resizeCallbacks.forEach((callback) => callback());
+
+    expect(chart.dispose).toHaveBeenCalledOnce();
+    expect(echartsMock.init).toHaveBeenCalledOnce();
+  });
+
   it('waits for hidden chart containers to receive dimensions before creating ECharts instances', () => {
     chartWidth = 0;
     chartHeight = 0;

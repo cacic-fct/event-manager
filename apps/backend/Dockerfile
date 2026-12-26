@@ -52,15 +52,15 @@ RUN bun x nx run backend:build
 FROM base AS production-deps
 ENV NODE_ENV=production
 
-COPY package.json bun.lock ./
+COPY --from=builder /workspace/dist/apps/backend/package.json /workspace/dist/apps/backend/bun.lock ./
 COPY .npmrc ./
-
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-    set -eu; \
     bun install --frozen-lockfile --production
 
 COPY --from=prisma-deps /workspace/node_modules/.prisma ./node_modules/.prisma
-COPY --from=prisma-deps /workspace/node_modules/@prisma ./node_modules/@prisma
+COPY --from=prisma-deps /workspace/node_modules/@prisma/engines ./node_modules/@prisma/engines
+RUN find node_modules -type f \
+    \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" \) -delete
 
 COPY apps/backend/prisma.config.ts ./apps/backend/prisma.config.ts
 COPY apps/backend/prisma ./apps/backend/prisma
@@ -72,9 +72,9 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-RUN --mount=type=bind,from=deps,source=/workspace,target=/workspace-src,readonly \
+RUN --mount=type=bind,from=deps,source=/workspace/node_modules/playwright-core,target=/workspace-src,readonly \
     cd /workspace-src \
-    && node node_modules/playwright/cli.js install-deps chromium \
+    && node cli.js install-deps chromium \
     && apt-get update \
     && apt-get install -y --no-install-recommends dumb-init poppler-utils qpdf \
     && rm -rf /var/lib/apt/lists/* \
@@ -85,12 +85,14 @@ COPY --from=production-deps --chown=app:app /workspace/node_modules ./node_modul
 COPY --from=production-deps --chown=app:app /workspace/apps/backend/prisma.config.ts ./apps/backend/prisma.config.ts
 COPY --from=production-deps --chown=app:app /workspace/apps/backend/prisma ./apps/backend/prisma
 
-COPY --from=builder --chown=app:app /workspace/dist/apps/backend ./
+COPY --from=builder --chown=app:app --exclude=*.map --exclude=bun.lock /workspace/dist/apps/backend/ ./
 COPY --from=playwright --chown=app:app /ms-playwright /ms-playwright
 
 USER app
 
-RUN cd /app/apps/backend \
+RUN test -s node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2 \
+    && node -e "require('@prisma/client'); require('sharp')" \
+    && cd /app/apps/backend \
     && export DATABASE_URL="postgresql://user:password@localhost:5432/db?schema=public" \
     && node /app/node_modules/prisma/build/index.js validate --config /app/apps/backend/prisma.config.ts \
     && node /app/node_modules/prisma/build/index.js migrate deploy --help >/dev/null

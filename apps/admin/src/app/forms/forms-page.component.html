@@ -298,11 +298,19 @@
                   <div class="form-image-fields">
                     <mat-form-field>
                       <mat-label>Texto alternativo</mat-label>
-                      <input matInput [formControl]="workspace.imageTextControl(image, 'altText')" />
+                      <input
+                        matInput
+                        #altTextInput
+                        [value]="image.altText ?? ''"
+                        (input)="workspace.updateImageText(image.id, 'altText', altTextInput.value)" />
                     </mat-form-field>
                     <mat-form-field>
                       <mat-label>Legenda</mat-label>
-                      <input matInput [formControl]="workspace.imageTextControl(image, 'caption')" />
+                      <input
+                        matInput
+                        #captionInput
+                        [value]="image.caption ?? ''"
+                        (input)="workspace.updateImageText(image.id, 'caption', captionInput.value)" />
                     </mat-form-field>
                     <button
                       mat-icon-button
@@ -631,19 +639,21 @@
           <ng-template mat-tab-label>
             <span class="workspace-tab-label"><mat-icon>analytics</mat-icon>Resultados</span>
           </ng-template>
-          <div class="tab-panel">
-            <div class="panel-actions results-actions">
-              <button
-                mat-stroked-button
-                type="button"
-                [disabled]="!workspace.selectedForm() || !permissions.has(Permission.EventForm.Results)"
-                (click)="workspace.loadResults()">
-                <mat-icon>refresh</mat-icon>
-                Atualizar
-              </button>
+          <ng-template matTabContent>
+            <div class="tab-panel">
+              <div class="panel-actions results-actions">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="!workspace.selectedForm() || !permissions.has(Permission.EventForm.Results)"
+                  (click)="workspace.loadResults()">
+                  <mat-icon>refresh</mat-icon>
+                  Atualizar
+                </button>
+              </div>
+              <app-workspace-form-results [results]="workspace.selectedResults()" />
             </div>
-            <app-workspace-form-results [results]="workspace.selectedResults()" />
-          </div>
+          </ng-template>
         </mat-tab>
       </mat-tab-group>
     </section>
