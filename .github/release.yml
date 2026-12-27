@@ -14,7 +14,7 @@ changelog:
       labels:
         - bug
         - bug/visual
-        - but/can't reproduce
+        - bug/can't reproduce
 
     - title: Other
       labels:
