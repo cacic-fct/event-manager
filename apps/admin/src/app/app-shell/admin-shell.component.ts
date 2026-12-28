@@ -1,3 +1,4 @@
+import { eventEditorSections } from '../event-workspace/event-editor-sections';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import {
   Component,
@@ -272,7 +273,7 @@ export class AdminShellComponent {
       return 'settings';
     }
     if (section === 'event-workspace' && this.routeContext()?.kind === 'event') {
-      return 'settings';
+      return eventEditorSections.find(({ id }) => id === segments[3])?.id ?? 'settings';
     }
     if (path.endsWith('/interests')) {
       return 'interests';

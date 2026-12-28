@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { type Request } from 'express';
@@ -18,6 +18,8 @@ interface TurnstileSiteverifyResponse {
 
 @Injectable()
 export class TurnstileService {
+  private readonly logger = new Logger(TurnstileService.name);
+
   constructor(private readonly config: ConfigService) {}
 
   async assertValidToken(
@@ -63,48 +65,55 @@ export class TurnstileService {
     token: string,
     request: Request | undefined,
   ): Promise<TurnstileSiteverifyResponse> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs());
+    const body = JSON.stringify({
+      secret: secretKey,
+      response: token,
+      idempotency_key: randomUUID(),
+      remoteip: this.remoteIp(request),
+    });
+    const url = this.siteverifyUrl();
+    const timeoutMs = this.timeoutMs();
+    let failure = 'network error';
 
-    try {
-      const payload: Record<string, string> = {
-        secret: secretKey,
-        response: token,
-        idempotency_key: randomUUID(),
-      };
-      const remoteIp = this.remoteIp(request);
-      if (remoteIp) {
-        payload.remoteip = remoteIp;
+    // Siteverify can safely replay the same request with its original idempotency key.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' },
+          body,
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          failure = `HTTP ${response.status}`;
+          await response.body?.cancel();
+          if (response.status >= 500) {
+            continue;
+          }
+          break;
+        }
+
+        const result: unknown = await response.json();
+        if (!this.isSiteverifyResponse(result)) {
+          failure = 'invalid response';
+          break;
+        }
+        if (!result.success && result['error-codes']?.includes('internal-error')) {
+          failure = 'internal-error';
+          continue;
+        }
+        return result;
+      } catch (error) {
+        failure = controller.signal.aborted ? 'timeout' : siteverifyFailure(error);
+      } finally {
+        clearTimeout(timeoutId);
       }
-
-      const response = await fetch(this.siteverifyUrl(), {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        throw new ServiceUnavailableException('Turnstile verification failed upstream.');
-      }
-
-      const body: unknown = await response.json();
-      if (!this.isSiteverifyResponse(body)) {
-        throw new ServiceUnavailableException('Turnstile verification returned an invalid response.');
-      }
-
-      return body;
-    } catch (error) {
-      if (error instanceof BadRequestException || error instanceof ServiceUnavailableException) {
-        throw error;
-      }
-
-      throw new ServiceUnavailableException('Turnstile verification is temporarily unavailable.');
-    } finally {
-      clearTimeout(timeoutId);
     }
+
+    this.logger.warn(`Turnstile Siteverify failed: ${failure}`);
+    throw new ServiceUnavailableException('Turnstile verification is temporarily unavailable.');
   }
 
   private resolveSecretKey(): string | null {
@@ -186,4 +195,17 @@ export class TurnstileService {
       (!('hostname' in value) || typeof value.hostname === 'string')
     );
   }
+}
+
+function siteverifyFailure(error: unknown): string {
+  if (error instanceof SyntaxError) {
+    return 'invalid JSON';
+  }
+  const cause = error instanceof Error ? error.cause : undefined;
+  if (cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string') {
+    if (/^[A-Z_]{2,48}$/.test(cause.code)) {
+      return cause.code;
+    }
+  }
+  return 'network error';
 }

@@ -697,13 +697,20 @@ export class KeycloakAuthService {
     const headers = this.createFormHeaders();
     this.addClientAuthentication(payload, headers);
 
-    let introspection: unknown;
-    try {
-      introspection = await this.postKeycloakForm<unknown>(
+    const introspect = () =>
+      this.postKeycloakForm<unknown>(
         `${this.realmUrl}/protocol/openid-connect/token/introspect`,
         payload.toString(),
         headers,
       );
+    let introspection: unknown;
+    try {
+      introspection = await introspect().catch((error: unknown) => {
+        if (axios.isAxiosError(error) && [502, 503, 504].includes(error.response?.status ?? 0)) {
+          return introspect();
+        }
+        throw error;
+      });
     } catch (error) {
       this.logKeycloakFailure('token introspection', error);
       throw new ServiceUnavailableException('Keycloak authentication is temporarily unavailable.');

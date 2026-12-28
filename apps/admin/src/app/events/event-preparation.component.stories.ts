@@ -8,7 +8,7 @@ import { EventPreparationComponent } from './event-preparation.component';
 const meta: Meta<EventPreparationComponent> = {
   title: 'Admin/Event Management/Preparation',
   component: EventPreparationComponent,
-  args: { eventId: 'event-story', eventName: 'Introdução à computação', editable: true, published: true },
+  args: { eventId: 'event-story', editable: true },
   parameters: { layout: 'padded', a11y: { test: 'error' } },
   decorators: [
     applicationConfig({
@@ -25,6 +25,6 @@ const meta: Meta<EventPreparationComponent> = {
 };
 export default meta;
 type Story = StoryObj<EventPreparationComponent>;
-export const EventTeam: Story = {};
+export const Lecturers: Story = {};
 export const ReadOnly: Story = { args: { editable: false } };
-export const DraftEvent: Story = { args: { published: false } };
+export const Collectors: Story = { args: { audience: 'collectors' } };

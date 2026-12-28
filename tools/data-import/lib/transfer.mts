@@ -166,7 +166,7 @@ export async function writeTransferResources(
           ...report,
           files,
           instructions: [
-            'Import numbered files in order using Dados JSON; review each preview before applying.',
+            'Import numbered files in order using “Importar e exportar” and review each preview before applying.',
             'Resolve participant create/merge/skip prompts in the administrative interface.',
             'Keep generated catalog IDs unchanged across exports. Save the normalized result after applying.',
             'The manifest and schema are reference files, not import files.',

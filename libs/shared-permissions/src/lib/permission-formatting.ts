@@ -110,7 +110,7 @@ export function getPermissionResourceLabel(resource: string): string {
     case 'certificate-config':
       return 'Configuração de certificado';
     case 'data-transfer':
-      return 'Dados JSON';
+      return 'Importar e exportar';
     case 'event':
       return 'Evento';
     case 'event-attendance':

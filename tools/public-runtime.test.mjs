@@ -51,6 +51,10 @@ test('production serves static HTML, redirects and the sitemap before loading An
   context.after(() => hooks.deregister());
   const runtime = await import('../dist/apps/public/server/runtime.mjs');
   const port = await listen(runtime.reqHandler, context);
+  const legacy = await request(port, '/favicon.ico', { host: 'fctapp.cacic.com.br' });
+  assert.equal(legacy.status, 301);
+  assert.equal(legacy.headers.location, 'https://eventos.cacic.com.br/app/');
+  assert.equal(loaded, false);
   const paths = manifest.routes
     .filter((route) => route.renderMode !== 0)
     .map(({ route }) => route.replaceAll('*', 'sample') + '?q=test');

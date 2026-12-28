@@ -141,6 +141,18 @@ export const NotFound: Story = {
   },
 };
 
+export const TurnstileUnavailable: Story = {
+  decorators: [routeDecorator('turnstile-unavailable')],
+  globals: { network: 'online' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('heading', { name: 'Não foi possível verificar agora' })).toBeVisible();
+    await expect(canvas.getByText(/A verificação anti-spam está temporariamente indisponível/)).toBeVisible();
+    await expect(canvas.getAllByText(/Tente novamente em instantes/)).toHaveLength(1);
+    await expect(canvas.getByText('Isso não significa que o certificado seja inválido.')).toBeVisible();
+  },
+};
+
 export const PreviewUnavailable: Story = {
   decorators: [routeDecorator('certificate-preview-unavailable')],
   globals: { network: 'online' },

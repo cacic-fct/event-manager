@@ -727,6 +727,12 @@ function parseOptionalDate(value: unknown): number | null {
 export const publicHandlers = [
   http.post('/api/graphql', async ({ request }) => {
     const body = (await request.json()) as { query?: string; variables?: Record<string, unknown> };
+    if (
+      body.query?.includes('publicCertificateVerification') &&
+      body.variables?.['certificateId'] === 'turnstile-unavailable'
+    ) {
+      return HttpResponse.json({ errors: [{ message: 'Turnstile verification is temporarily unavailable.' }] });
+    }
     return HttpResponse.json({ data: graphqlData(body.query ?? '', body.variables ?? {}) });
   }),
   http.get('/api/certificates/validate/certificate-with-preview/preview', async () => {

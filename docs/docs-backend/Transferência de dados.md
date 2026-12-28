@@ -2,7 +2,7 @@
 title: Transferência de dados
 ---
 
-A transferência de dados usa um contrato JSON versionado, compartilhado pelo painel e pelo backend. O fluxo administrativo está descrito em [Dados JSON](/Manual/Interface%20administrativa/Dados%20JSON).
+A transferência de dados usa um contrato JSON versionado, compartilhado pelo painel e pelo backend. O fluxo administrativo está descrito em [Importar e exportar](/Manual/Interface%20administrativa/Dados%20JSON).
 
 O schema de `libs/shared-data-transfer` define os recursos, campos e limites do formato. O README da biblioteca traz exemplos de arquivos e requisições.
 

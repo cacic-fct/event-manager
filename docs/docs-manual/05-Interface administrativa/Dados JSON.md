@@ -1,8 +1,10 @@
 ---
-title: Dados JSON
+title: Importar e exportar
 ---
 
-A área **Dados JSON** permite exportar e importar eventos, configurações e registros de participação, com revisão das alterações antes de salvar.
+No menu de um evento, grupo ou grande evento, acesse **Avançado** e escolha **Importar e exportar**.
+
+Você pode transferir eventos, configurações e registros de participação em JSON e revisar as alterações antes de salvar.
 
 O arquivo contém os dados aceitos pelo formato e acessíveis à conta que fez a exportação. Ele não substitui um backup do sistema.
 

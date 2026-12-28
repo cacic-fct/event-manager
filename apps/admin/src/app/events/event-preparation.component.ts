@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormField, disabled, form, maxLength } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -6,52 +6,31 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MarkdownPreviewDialogComponent } from '@cacic-fct/shared-angular';
-import { EventMaterialsComponent, EventPreparationApiService } from '@cacic-fct/shared-angular/event-preparation';
+import { EventPreparationApiService } from '@cacic-fct/shared-angular/event-preparation';
 import { Permission } from '@cacic-fct/shared-permissions';
 import type { EventPreparation } from '@cacic-fct/shared-event-preparation';
 import { PermissionsService } from '../permissions/permissions.service';
 import { WorkspacePendingChangesService } from '../app-shell/workspace-pending-changes.service';
-import { EventManualNotificationComponent } from './event-manual-notification.component';
 
 @Component({
   selector: 'app-event-preparation',
-  imports: [
-    FormField,
-    MatButtonModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatProgressBarModule,
-    EventMaterialsComponent,
-    EventManualNotificationComponent,
-  ],
+  imports: [FormField, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressBarModule],
   template: `
-    <section aria-labelledby="event-preparation-title">
-      <h3 id="event-preparation-title">Orientações para a equipe</h3>
-      <p>Informações deste evento. Use Markdown para compartilhar contato da organização, equipamentos e instruções.</p>
+    <section>
       @if (loading()) {
-        <mat-progress-bar mode="indeterminate" aria-label="Carregando orientações da equipe" />
+        <mat-progress-bar mode="indeterminate" aria-label="Carregando orientações" />
       } @else if (loadError()) {
         <p role="alert">Não foi possível carregar as orientações.</p>
         <button mat-button type="button" (click)="load()">Tentar novamente</button>
       } @else {
         <form (submit)="$event.preventDefault(); save()">
-          <mat-form-field>
-            <mat-label>Orientações para palestrantes e ministrantes</mat-label>
-            <textarea matInput rows="5" [formField]="fields.lecturerInformation"></textarea>
-            <mat-hint>Visíveis somente aos ministrantes vinculados a este evento e à organização.</mat-hint>
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>{{ instructions().label }}</mat-label>
+            <textarea matInput rows="4" [formField]="fields[instructions().field]"></textarea>
+            <mat-hint>{{ instructions().hint }} Aceita Markdown.</mat-hint>
           </mat-form-field>
-          <button mat-button type="button" (click)="preview('lecturerInformation')">
-            Pré-visualizar para palestrantes
-          </button>
-          <mat-form-field>
-            <mat-label>Orientações para coletores de presença</mat-label>
-            <textarea matInput rows="5" [formField]="fields.collectorInformation"></textarea>
-            <mat-hint>Exibidas nas telas de coleta de presença.</mat-hint>
-          </mat-form-field>
-          <button mat-button type="button" (click)="preview('collectorInformation')">
-            Pré-visualizar para coletores
-          </button>
           <div class="actions">
+            <button mat-button type="button" (click)="preview()">Pré-visualizar</button>
             <button
               mat-flat-button
               type="submit"
@@ -72,20 +51,6 @@ import { EventManualNotificationComponent } from './event-manual-notification.co
         </form>
       }
     </section>
-    <section>
-      <lib-event-materials
-        [eventId]="eventId()"
-        [editable]="canEdit()"
-        [management]="true"
-        (dirtyChange)="materialsDirty.set($event)" />
-    </section>
-    <section>
-      <app-event-manual-notification
-        [eventId]="eventId()"
-        [eventName]="eventName()"
-        [editable]="canEdit()"
-        [published]="published()" />
-    </section>
   `,
   styles: `
     :host {
@@ -97,18 +62,8 @@ import { EventManualNotificationComponent } from './event-manual-notification.co
       display: grid;
       gap: 1rem;
     }
-    section + section {
-      border-top: 1px solid var(--mat-sys-outline-variant);
-      padding-top: 1.5rem;
-    }
-    h3,
     p {
       margin: 0;
-    }
-    h3 {
-      font: var(--mat-sys-title-medium);
-    }
-    p {
       color: var(--mat-sys-on-surface-variant);
       max-width: 70ch;
     }
@@ -119,9 +74,6 @@ import { EventManualNotificationComponent } from './event-manual-notification.co
     mat-form-field {
       width: 100%;
     }
-    form > button {
-      justify-self: start;
-    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -131,9 +83,21 @@ import { EventManualNotificationComponent } from './event-manual-notification.co
 })
 export class EventPreparationComponent {
   readonly eventId = input.required<string>();
-  readonly eventName = input('');
+  readonly audience = input<'lecturers' | 'collectors'>('lecturers');
   readonly editable = input(false);
-  readonly published = input(false);
+  readonly instructions = computed(() =>
+    this.audience() === 'lecturers'
+      ? {
+          field: 'lecturerInformation' as const,
+          label: 'Orientações aos ministrantes',
+          hint: 'Visíveis apenas a palestrantes e ministrantes vinculados e à organização.',
+        }
+      : {
+          field: 'collectorInformation' as const,
+          label: 'Orientações aos coletores',
+          hint: 'Exibidas na coleta de presença.',
+        },
+  );
   private readonly api = inject(EventPreparationApiService);
   private readonly dialog = inject(MatDialog);
   private readonly permissions = inject(PermissionsService);
@@ -154,25 +118,20 @@ export class EventPreparationComponent {
       (this.model().lecturerInformation.trim() || null) !== this.original().lecturerInformation ||
       (this.model().collectorInformation.trim() || null) !== this.original().collectorInformation,
   );
-  readonly materialsDirty = signal(false);
   readonly loading = signal(true);
   readonly loadError = signal(false);
   readonly saving = signal(false);
   readonly message = signal('');
   readonly error = signal('');
   private request = 0;
-  private readonly materials = viewChild(EventMaterialsComponent);
-  private readonly pending = inject(WorkspacePendingChangesService).register(() => {
-    this.discard();
-    this.materials()?.discard();
-  });
+  private readonly pending = inject(WorkspacePendingChangesService).register(() => this.discard());
 
   constructor() {
     effect(() => {
       this.eventId();
       untracked(() => void this.load());
     });
-    effect(() => this.pending.set(this.changed() || this.saving() || this.materialsDirty()));
+    effect(() => this.pending.set(this.changed() || this.saving()));
     inject(DestroyRef).onDestroy(() => {
       this.request++;
       this.pending.destroy();
@@ -184,7 +143,8 @@ export class EventPreparationComponent {
       collectorInformation: this.original().collectorInformation ?? '',
     });
   }
-  preview(field: 'lecturerInformation' | 'collectorInformation'): void {
+  preview(): void {
+    const { field } = this.instructions();
     this.dialog.open(MarkdownPreviewDialogComponent, {
       data: { title: 'Pré-visualização das orientações', content: this.model()[field] },
       maxWidth: 'calc(100vw - 32px)',
@@ -224,7 +184,7 @@ export class EventPreparationComponent {
       if (request !== this.request) return;
       this.original.set(result);
       this.discard();
-      this.message.set('Orientações salvas. Para enviar um aviso, use a seção de notificações.');
+      this.message.set('Orientações salvas.');
     } catch (error) {
       if (request === this.request)
         this.error.set(error instanceof Error ? error.message : 'Não foi possível salvar. Tente novamente.');

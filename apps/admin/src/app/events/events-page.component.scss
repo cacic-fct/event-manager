@@ -1,0 +1,75 @@
+.panel-stack {
+  gap: 1.5rem;
+}
+
+.panel .field-group {
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 1.5rem;
+}
+
+.field-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font: var(--mat-sys-title-medium);
+}
+
+h3 mat-icon {
+  color: var(--mat-sys-primary);
+}
+
+.associations,
+.dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.associations .surface {
+  padding: 0;
+  border: 0;
+}
+
+.identity {
+  grid-template-columns: 7rem minmax(0, 1fr);
+}
+
+.identity .span-2,
+.dates .span-2 {
+  grid-column: 1 / -1;
+}
+
+.inline-list:empty {
+  display: none;
+}
+
+h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+  .identity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.panel-heading .secondary-actions {
+  display: flex;
+  width: auto;
+  gap: 0.25rem;
+}
+
+.editor-action-group--publication {
+  flex-basis: 100%;
+}
+
+.editor-action-group:empty {
+  display: none;
+}
+
+.compact-form app-person-search {
+  flex: 1 1 20rem;
+  min-width: 0;
+}

@@ -1,3 +1,4 @@
+import { eventEditorSections, type EventEditorSection } from './event-editor-sections';
 import { Injector, Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Event, EventGroup, MajorEvent } from '@cacic-fct/event-manager-admin-contracts';
@@ -38,6 +39,7 @@ export interface ContextOperation {
   id:
     | 'overview'
     | 'settings'
+    | EventEditorSection
     | 'sports'
     | 'tickets'
     | 'subscriptions'
@@ -55,22 +57,27 @@ export interface ContextOperation {
   queryParams?: Record<string, string>;
 }
 
-type ContextOperationGroupKind = 'operational' | 'documents' | 'setup';
+// The order here defines both section and link order across all event contexts.
+const operationSections = {
+  overview: 'Organização',
+  settings: 'Organização',
+  team: 'Organização',
+  publication: 'Organização',
+  subscriptions: 'Participação',
+  interests: 'Participação',
+  attendances: 'Participação',
+  tickets: 'Participação',
+  instructions: 'Comunicação',
+  notices: 'Comunicação',
+  materials: 'Comunicação',
+  sports: 'Atividades e documentos',
+  forms: 'Atividades e documentos',
+  draws: 'Atividades e documentos',
+  certificates: 'Atividades e documentos',
+  'data-transfer': 'Avançado',
+} satisfies Record<ContextOperation['id'], string>;
 
-const contextOperationGroupById: Record<ContextOperation['id'], ContextOperationGroupKind> = {
-  overview: 'operational',
-  settings: 'setup',
-  sports: 'operational',
-  tickets: 'setup',
-  subscriptions: 'operational',
-  attendances: 'operational',
-  forms: 'documents',
-  draws: 'operational',
-  interests: 'operational',
-  certificates: 'documents',
-  publication: 'setup',
-  'data-transfer': 'setup',
-};
+const operationOrder = Object.keys(operationSections) as ContextOperation['id'][];
 
 export function eventContextFromUrl(url: string): EventWorkspaceRef | null {
   let segments: string[];
@@ -197,6 +204,15 @@ export function contextOperations(context: EventWorkspaceRef): ContextOperation[
       permissionTab: 'prize-draws',
     });
   }
+  if (kind === 'event') {
+    for (const section of eventEditorSections) {
+      operations.push({
+        ...section,
+        path: ['/event-workspace', kind, id, section.id],
+        permissionTab: 'events',
+      });
+    }
+  }
   operations.push({
     id: 'certificates',
     label: 'Certificados',
@@ -229,41 +245,26 @@ export function contextOperations(context: EventWorkspaceRef): ContextOperation[
   });
   operations.push({
     id: 'data-transfer',
-    label: 'Dados JSON',
+    label: 'Importar e exportar',
     icon: 'data_object',
     path: ['/data-transfer', kind, id],
     permissionTab: 'data-transfer',
   });
-  return operations;
+  return operations.sort((a, b) => operationOrder.indexOf(a.id) - operationOrder.indexOf(b.id));
 }
 
-export function contextOperationGroups(operations: ContextOperation[]): ContextOperation[][] {
-  const groups: ContextOperation[][] = [];
-  let currentGroupKind: ContextOperationGroupKind | undefined;
+export function contextOperationGroups(operations: ContextOperation[]) {
+  const groups = new Map<string, ContextOperation[]>();
   for (const operation of operations) {
-    const groupKind = contextOperationGroupById[operation.id];
-    if (groupKind !== currentGroupKind) {
-      groups.push([]);
-    }
-    groups[groups.length - 1].push(operation);
-    currentGroupKind = groupKind;
-  }
-
-  for (let index = 0; index < groups.length; ) {
-    if (groups.length === 1 || groups[index].length > 1) {
-      index++;
-      continue;
-    }
-    if (index === 0) {
-      groups[1] = [...groups[0], ...groups[1]];
-      groups.shift();
+    const label = operationSections[operation.id];
+    const group = groups.get(label);
+    if (group) {
+      group.push(operation);
     } else {
-      groups[index - 1].push(...groups[index]);
-      groups.splice(index, 1);
-      index--;
+      groups.set(label, [operation]);
     }
   }
-  return groups;
+  return Array.from(groups, ([label, items]) => ({ label, items }));
 }
 
 export function eventCreationTarget(

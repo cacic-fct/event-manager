@@ -30,7 +30,8 @@ import { getErrorMessage } from '../feedback/error-message';
   ],
   template: `
     <section aria-labelledby="subscriber-information-title">
-      <h3 id="subscriber-information-title">Informações para inscritos</h3>
+      <h3 id="subscriber-information-title">Orientações aos inscritos</h3>
+      <p>Somente inscritos veem este conteúdo em “Orientações”, na página do evento.</p>
       @if (loading()) {
         <mat-progress-bar mode="indeterminate" aria-label="Carregando informações para inscritos" />
       } @else if (loadError()) {
@@ -40,7 +41,7 @@ import { getErrorMessage } from '../feedback/error-message';
         <mat-form-field>
           <mat-label>Links e orientações</mat-label>
           <textarea matInput rows="4" [formField]="fields.content"></textarea>
-          <mat-hint>Markdown. Visível apenas para inscritos.</mat-hint>
+          <mat-hint>Aceita Markdown.</mat-hint>
           <button
             mat-icon-button
             matSuffix
@@ -56,7 +57,7 @@ import { getErrorMessage } from '../feedback/error-message';
             [checked]="notify()"
             (change)="notify.set($event.checked)"
             [disabled]="saving() || !canEdit() || !published()">
-            Notificar inscritos
+            Notificar inscritos ao publicar
           </mat-checkbox>
           <button
             mat-flat-button

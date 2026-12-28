@@ -25,14 +25,14 @@ describe('EventsPageComponent', () => {
     expect(select).toHaveBeenCalledWith('workspace-event', { skipIfCurrent: true });
   });
   it('allows removing linked attendance collectors when delete permission is granted', async () => {
-    await configureComponent('populated');
+    await configureTeam('populated');
     const { element } = await createComponent();
 
     expect(button(element, 'Bruno Santos')).not.toBeNull();
   });
 
   it('shows linked attendance collectors without delete permission', async () => {
-    await configureComponent('readonly');
+    await configureTeam('readonly');
     const { element } = await createComponent();
 
     expect(element.textContent).toContain('Bruno Santos');
@@ -40,7 +40,7 @@ describe('EventsPageComponent', () => {
   });
 
   it('shows linked attendance collectors while viewing a draft', async () => {
-    await configureComponent('drafts');
+    await configureTeam('drafts');
     const { element } = await createComponent();
 
     expect(element.textContent).toContain('Bruno Santos');
@@ -52,6 +52,32 @@ describe('EventsPageComponent', () => {
     const { element } = await createComponent();
 
     expect(element.textContent).toContain('Exibir perfil de ministrante');
+    expect(element.querySelector('app-event-preparation')).not.toBeNull();
+    expect(
+      element.querySelector('app-event-manual-notification, lib-event-materials, app-event-subscriber-information'),
+    ).toBeNull();
+    expect(element.textContent).not.toContain('Coletores de presença');
+  });
+
+  it('only shows empty search feedback after an association query', async () => {
+    await configureComponent('populated');
+    const { element, fixture } = await createComponent();
+    const workspace = fixture.componentInstance.workspace;
+    workspace.majorEventLookupForm.controls.query.setValue('');
+    workspace.eventGroupLookupForm.controls.query.setValue('  ');
+    workspace.majorEventSearchResults.set([]);
+    workspace.eventGroupSearchResults.set([]);
+    fixture.detectChanges();
+    expect(element.querySelector('.associations')?.textContent).not.toContain('Nenhum');
+    workspace.majorEventLookupForm.controls.query.setValue('Inexistente');
+    workspace.eventGroupLookupForm.controls.query.setValue('Inexistente');
+    fixture.detectChanges();
+    expect(element.querySelector('.associations')?.textContent).not.toContain('Nenhum');
+    workspace.emptyMajorQuery.set('Inexistente');
+    workspace.emptyGroupQuery.set('Inexistente');
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Nenhum grande evento encontrado.');
+    expect(element.textContent).toContain('Nenhum grupo encontrado.');
   });
 
   it('shows twemojis in major event and event group selection chips', async () => {
@@ -218,6 +244,15 @@ describe('EventsPageComponent', () => {
     expect(button(element, 'Mais ações')).not.toBeNull();
     expect(button(element, 'Histórico')).not.toBeNull();
   });
+
+  function configureTeam(mode: PageStoryMode): Promise<void> {
+    return configureComponent(
+      mode,
+      undefined,
+      { targetId: 'workspace-event' },
+      { targetType: 'event', section: 'team' },
+    );
+  }
 
   async function configureComponent(
     mode: PageStoryMode,

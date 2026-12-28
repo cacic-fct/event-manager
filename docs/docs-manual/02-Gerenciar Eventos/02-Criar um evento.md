@@ -135,7 +135,19 @@ Oriente os ministrantes a não fazerem isso.
 
 :::
 
-### Coletores de presença com permissões limitadas
+### Orientações, materiais e avisos
+
+Em **Configurações**, vincule palestrantes e ministrantes e use **Salvar orientações** para atualizar as instruções reservadas a eles e à organização.
+
+Depois de criar o evento, abra **Comunicação** no menu do evento.
+
+- **Orientações aos inscritos** publica links e instruções na seção **Orientações** da página do evento. Só inscritos veem o conteúdo. Para avisá-los, marque **Notificar inscritos ao publicar**.
+- **Materiais** reúne os links de apoio do evento.
+- **Enviar aviso** permite escolher os destinatários e conferir a mensagem antes de enviá-la.
+
+### Equipe
+
+Em **Organização**, abra **Equipe** para vincular coletores e salvar as orientações que aparecem na tela de coleta. Ao criar o evento, você também pode incluir os coletores no próprio formulário.
 
 As pessoas cadastradas nessa seção poderão coletar presença com a interface pública, a partir de 3 horas antes do início do evento e até 6 horas depois, mas não terão acesso à interface administrativa do sistema.
 

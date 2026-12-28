@@ -326,6 +326,16 @@ export const ScopedEventOperations: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const operations = within(await canvas.findByRole('navigation', { name: 'Operações do evento' }));
+    await expect(operations.getAllByRole('heading').map((heading) => heading.textContent?.trim())).toEqual([
+      'Organização',
+      'Participação',
+      'Comunicação',
+      'Atividades e documentos',
+      'Avançado',
+    ]);
+    for (const name of ['Equipe', 'Orientações aos inscritos', 'Importar e exportar']) {
+      await expect(operations.getByRole('link', { name })).toBeVisible();
+    }
     await expect(operations.getByRole('link', { name: 'Inscrições' })).toHaveAttribute('aria-current', 'page');
     await expect(operations.getByRole('link', { name: 'Presenças' })).toHaveAttribute(
       'href',

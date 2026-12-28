@@ -44,6 +44,10 @@ export function createPublicApp(
   const indexFiles = ['index.html', 'index.csr.html'];
   const readShells = indexFiles.map((file) => cacheHtmlShell(join(browserDistFolder, file)));
   app.use((req, res, next) => {
+    if (/^fctapp\.cacic\.com\.br(?::(?:80|443))?$/i.test(req.headers.host ?? '')) {
+      res.redirect(301, `${publicAppOrigin}/app/`);
+      return;
+    }
     res.setHeader('Referrer-Policy', publicReferrerPolicy);
     if (req.path.startsWith('/app/') && shouldNoindexPublicPath(req.originalUrl.slice('/app/'.length))) {
       res.set(NOINDEX_HEADERS);

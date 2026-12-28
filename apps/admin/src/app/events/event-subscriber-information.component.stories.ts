@@ -66,7 +66,7 @@ export const ConnectionError: Story = { args: { state: 'error' } };
 export const PublishAndNotify: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Notificar inscritos' }));
+    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Notificar inscritos ao publicar' }));
     await userEvent.click(canvas.getByRole('button', { name: 'Publicar informações' }));
     await expect(await canvas.findByText('Informações publicadas. Avisos agendados para os inscritos.')).toBeVisible();
     await expect(canvas.getByRole('checkbox')).not.toBeChecked();

@@ -17,7 +17,7 @@ Quando a dúvida for sobre a modelagem do evento em si, consulte antes:
 - [Criar um grupo de eventos](../02-Gerenciar%20Eventos/03-Criar%20um%20grupo%20de%20eventos.md);
 - [Criar um grande evento](../02-Gerenciar%20Eventos/04-Criar%20um%20grande%20evento.md).
 
-Para exportar ou importar a estrutura de um evento em JSON, consulte [Dados JSON](./Dados%20JSON.md).
+Para exportar ou importar a estrutura de um evento em JSON, consulte [Importar e exportar](./Dados%20JSON.md).
 
 ## Padrão das telas
 

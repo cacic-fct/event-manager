@@ -41,6 +41,30 @@ describe('BackendFeatureFlagService', () => {
     }
   });
 
+  it('retries a gateway failure once and reports the final HTTP status', async () => {
+    const fetchMock = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const service = new BackendFeatureFlagService(
+      new ConfigService({
+        UNLEASH_BACKEND_API_URL: 'http://127.0.0.1/api/frontend',
+        UNLEASH_BACKEND_CLIENT_KEY: 'test-client-key',
+      }),
+    );
+    const warn = jest.spyOn(service['logger'], 'warn').mockImplementation(() => undefined);
+    try {
+      await service.onModuleInit();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenCalledWith('Unleash feature flag refresh failed: HTTP 503');
+      expect(service.isEnabled('onlineAttendanceNotificationsEnabled')).toBe(false);
+    } finally {
+      service.onModuleDestroy();
+      fetchMock.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
   it('uses fail-safe defaults while asynchronous initialization is pending', async () => {
     const service = new BackendFeatureFlagService({
       get: jest.fn((key: string, fallback?: string) =>

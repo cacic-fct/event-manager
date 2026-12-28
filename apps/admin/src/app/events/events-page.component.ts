@@ -1,3 +1,5 @@
+import { EventManualNotificationComponent } from './event-manual-notification.component';
+import { EventMaterialsComponent } from '@cacic-fct/shared-angular/event-preparation';
 import { ScheduleImpactComponent } from '../events/schedule-impact.component';
 import { EventPreparationComponent } from './event-preparation.component';
 import { EventSubscriberInformationComponent } from './event-subscriber-information.component';
@@ -8,7 +10,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { WorkspaceScopeComponent } from '../shared/workspace-scope.component';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, computed, effect, signal, inject } from '@angular/core';
+import { Component, DestroyRef, computed, effect, signal, inject, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink, type ParamMap } from '@angular/router';
@@ -72,6 +74,8 @@ import { WorkspacePendingChangesService } from '../app-shell/workspace-pending-c
     AudienceEditorComponent,
     EventSubscriberInformationComponent,
     EventPreparationComponent,
+    EventManualNotificationComponent,
+    EventMaterialsComponent,
   ],
   templateUrl: './events-page.component.html',
   styleUrls: [
@@ -79,6 +83,7 @@ import { WorkspacePendingChangesService } from '../app-shell/workspace-pending-c
     '../app-shell/layout/lists-layout.shared.scss',
     '../app-shell/layout/entity-permissions.shared.scss',
     '../app-shell/layout/forms-feedback.shared.scss',
+    './events-page.component.scss',
   ],
 })
 export class EventsPageComponent {
@@ -115,6 +120,10 @@ export class EventsPageComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly route = inject(ActivatedRoute);
+  readonly section = this.route.snapshot.data['section'] ?? 'settings';
+  readonly materialsDirty = signal(false);
+  private readonly materials = viewChild(EventMaterialsComponent);
+  private readonly pendingMaterials = this.pendingChanges.register(() => this.materials()?.discard());
   protected readonly auditLog = inject(AuditLogService);
   protected readonly permissions = inject(PermissionsService);
   protected readonly Permission = Permission;
@@ -127,6 +136,8 @@ export class EventsPageComponent {
   private lastContext: { params: ParamMap; query: ParamMap | null } | null = null;
 
   constructor() {
+    effect(() => this.pendingMaterials.set(this.materialsDirty()));
+    this.destroyRef.onDestroy(() => this.pendingMaterials.destroy());
     effect(() => this.pendingRegistration.set(this.workspace.unsavedChanges()));
     this.destroyRef.onDestroy(() => this.pendingRegistration.destroy());
     combineLatest([this.route.paramMap, this.route.queryParamMap ?? of(null)])

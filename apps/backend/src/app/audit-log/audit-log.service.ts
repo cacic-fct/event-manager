@@ -313,7 +313,7 @@ export class AuditLogService {
 
     if (isBatchAuditEntry(targetEntry.metadata)) {
       throw new BadRequestException(
-        'Esta alteração pertence a uma importação JSON. Desfaça o lote na área de dados JSON para preservar suas dependências.',
+        'Esta alteração pertence a uma importação JSON. Desfaça o lote em “Importar e exportar” para preservar suas dependências.',
       );
     }
 

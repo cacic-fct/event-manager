@@ -151,6 +151,8 @@ export class EventsService {
 
   readonly eventFiltersForm = this.formState.createEventFiltersForm();
   readonly eventForm = this.formState.createEventForm();
+  readonly emptyGroupQuery = signal('');
+  readonly emptyMajorQuery = signal('');
   readonly majorEventLookupForm = this.formState.createLookupForm();
   readonly eventGroupLookupForm = this.formState.createLookupForm();
   readonly lecturerLookupForm = this.formState.createLookupForm(true);
@@ -331,6 +333,8 @@ export class EventsService {
 
   async selectEventById(eventId: string, options: EventSelectionOptions = {}): Promise<boolean> {
     const request = ++this.selectionRequest;
+    this.emptyMajorQuery.set('');
+    this.emptyGroupQuery.set('');
     if (
       options.skipIfCurrent &&
       this.loadedSelectionId === eventId &&
@@ -813,16 +817,23 @@ export class EventsService {
   }
 
   async searchEventGroupsForEvent(): Promise<void> {
+    const request = this.selectionRequest;
+    this.emptyGroupQuery.set('');
     const query = this.eventGroupLookupForm.controls.query.value.trim();
     if (!query) {
       this.eventGroupSearchResults.set([]);
       return;
     }
 
-    this.eventGroupSearchResults.set(await firstValueFrom(this.eventGroupsApi.listEventGroups({ query, take: 20 })));
+    const results = await firstValueFrom(this.eventGroupsApi.listEventGroups({ query, take: 20 }));
+    if (request === this.selectionRequest && this.eventGroupLookupForm.controls.query.value.trim() === query) {
+      this.eventGroupSearchResults.set(results);
+      this.emptyGroupQuery.set(results.length ? '' : query);
+    }
   }
 
   async searchMajorEventsForEvent(): Promise<void> {
+    this.emptyMajorQuery.set('');
     const request = this.selectionRequest;
     if (!this.permissions.has(Permission.MajorEvent.Read)) {
       this.majorEventSearchResults.set([]);
@@ -839,6 +850,7 @@ export class EventsService {
     const results = await firstValueFrom(this.majorEventsApi.listMajorEvents(filters));
     if (request === this.selectionRequest && this.majorEventLookupForm.controls.query.value.trim() === query) {
       this.majorEventSearchResults.set(results);
+      this.emptyMajorQuery.set(results.length ? '' : query);
     }
   }
 

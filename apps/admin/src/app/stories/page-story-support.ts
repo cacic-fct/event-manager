@@ -666,6 +666,8 @@ function createEventsStoryService(formBuilder: FormBuilder, args: PageStoryArgs)
           ]
         : [],
     ),
+    emptyMajorQuery: signal(''),
+    emptyGroupQuery: signal(''),
     majorEventSearchResults: signal(majorEvents),
     selectedEventGroupName: signal(selectedEvent?.eventGroup?.name ?? ''),
     selectedEventGroupAllowsCertificates: signal(true),

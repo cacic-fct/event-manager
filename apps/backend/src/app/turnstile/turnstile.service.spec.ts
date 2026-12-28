@@ -99,6 +99,7 @@ describe('TurnstileService', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          'accept-encoding': 'identity',
         },
         body: expect.stringContaining('"remoteip":"203.0.113.10"'),
       }),
@@ -173,6 +174,50 @@ describe('TurnstileService', () => {
         body: expect.stringContaining('"remoteip":"192.0.2.44"'),
       }),
     );
+  });
+
+  it('reuses the idempotency key after a transport failure and still checks the action', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockRejectedValueOnce(new TypeError('connection reset'))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, action: 'receipt_upload' }),
+      });
+    global.fetch = fetchMock as never;
+    const service = new TurnstileService(configService({ TURNSTILE_ENABLED: 'true' }) as never);
+
+    await expect(service.assertValidToken('token', undefined, TURNSTILE_ACTIONS.certificateValidation)).rejects.toThrow(
+      'Turnstile verification action is invalid.',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).idempotency_key).toEqual(expect.any(String));
+    expect(fetchMock.mock.calls[1][1].body).toBe(fetchMock.mock.calls[0][1].body);
+  });
+
+  it('stops retrying after a gateway error followed by a rejected token', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 502 })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: false }) }) as never;
+    const service = new TurnstileService(configService({ TURNSTILE_ENABLED: 'true' }) as never);
+
+    await expect(
+      service.assertValidToken('token', undefined, TURNSTILE_ACTIONS.certificateValidation),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts a matching verification after a transient provider error', async () => {
+    const action = TURNSTILE_ACTIONS.certificateValidation;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: false, 'error-codes': ['internal-error'] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, action }) }) as never;
+    const service = new TurnstileService(configService({ TURNSTILE_ENABLED: 'true' }) as never);
+
+    await expect(service.assertValidToken('token', undefined, action)).resolves.toBeUndefined();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('rejects failed Turnstile responses', async () => {
@@ -261,14 +306,18 @@ describe('TurnstileService', () => {
   });
 
   it('wraps transport failures as temporary Turnstile unavailability', async () => {
-    global.fetch = jest.fn().mockRejectedValue(new Error('network unavailable')) as never;
+    const error = new TypeError('sensitive request details', { cause: { code: 'ECONNRESET' } });
+    global.fetch = jest.fn().mockRejectedValue(error) as never;
     const service = new TurnstileService(
       configService({ TURNSTILE_ENABLED: 'true', TURNSTILE_SECRET_KEY: 'secret' }) as never,
     );
 
+    const warn = jest.spyOn(service['logger'], 'warn').mockImplementation(() => undefined);
     await expect(
       service.assertValidToken('token', undefined, TURNSTILE_ACTIONS.certificateValidation),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith('Turnstile Siteverify failed: ECONNRESET');
   });
 });
 

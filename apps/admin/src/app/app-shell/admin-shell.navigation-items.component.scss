@@ -172,3 +172,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.operation-heading {
+  align-self: stretch;
+  margin: 0.75rem 1rem 0.125rem;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-medium);
+}
+
+@media (min-width: 769px) {
+  .sidenav.nav-mode-icons .operation-heading,
+  .sidenav.nav-mode-auto:not(:hover):not(:has(:focus-visible)) .operation-heading {
+    display: none;
+  }
+}

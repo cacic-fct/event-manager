@@ -1,3 +1,4 @@
+import { eventEditorSections } from '../event-workspace/event-editor-sections';
 import { Route, type CanMatchFn } from '@angular/router';
 import { canValidateReceiptsGuard, canReadFeatureGuard, canCreateContextGuard, superAdminGuard } from './access.guard';
 import { NavigationLinkId, NavigationLinkItem, navigationLinkItems } from './navigation';
@@ -144,6 +145,12 @@ export const routes: Route[] = [
       ...guardedFeatureRoute(dataTransferData.path, dataTransferData, () =>
         import('../data-transfer/data-transfer-page.component').then((m) => m.DataTransferPageComponent),
       ),
+      ...eventEditorSections.flatMap(({ id: section }) => {
+        const data = { ...eventsData, targetType: 'event', section };
+        return guardedFeatureRoute(`event-workspace/event/:targetId/${section}`, data, () =>
+          import('../events/events-page.component').then((m) => m.EventsPageComponent),
+        );
+      }),
       ...eventWorkspaceKinds.flatMap((kind) => {
         const data = kind === 'event' ? eventsData : kind === 'group' ? groupsData : majorEventsData;
         const routeData = { ...data, targetType: kind };

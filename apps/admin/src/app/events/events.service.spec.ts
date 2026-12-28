@@ -135,7 +135,7 @@ describe('EventsService', () => {
         { provide: EventApiService, useValue: api },
         { provide: PublicationApiService, useValue: publicationApi },
         { provide: MajorEventApiService, useValue: majorEventApi },
-        { provide: EventGroupApiService, useValue: { getEventGroup: vi.fn() } },
+        { provide: EventGroupApiService, useValue: { getEventGroup: vi.fn(), listEventGroups: vi.fn() } },
         { provide: PeopleApiService, useValue: peopleApi },
         { provide: MatDialog, useValue: { open: vi.fn() } },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },
@@ -761,6 +761,30 @@ describe('EventsService', () => {
     expect(api.applyEventDraft).toHaveBeenCalledWith('event-draft-1');
     expect(api.getEvent).toHaveBeenCalledWith('event-1');
     expect(service.selectedEventDraft()).toBeNull();
+  });
+
+  it('ignores a group search that completes after the search was cleared', async () => {
+    const response = new Subject<ReturnType<typeof createAdminEventGroup>[]>();
+    vi.mocked(TestBed.inject(EventGroupApiService).listEventGroups).mockReturnValueOnce(response);
+    const query = service.eventGroupLookupForm.controls.query;
+    query.setValue('Trilha', { emitEvent: false });
+    const pending = service.searchEventGroupsForEvent();
+    query.setValue('', { emitEvent: false });
+    await service.searchEventGroupsForEvent();
+    response.next([createAdminEventGroup()]);
+    await pending;
+    expect(service.eventGroupSearchResults()).toEqual([]);
+    expect(service.emptyGroupQuery()).toBe('');
+  });
+
+  it('only reports an empty major event search for a completed nonblank query', async () => {
+    majorEventApi.listMajorEvents.mockReturnValue(of([]));
+    service.majorEventLookupForm.controls.query.setValue(' Anterior ', { emitEvent: false });
+    await service.searchMajorEventsForEvent();
+    expect(service.emptyMajorQuery()).toBe('Anterior');
+    service.majorEventLookupForm.controls.query.setValue('', { emitEvent: false });
+    await service.searchMajorEventsForEvent();
+    expect(service.emptyMajorQuery()).toBe('');
   });
 
   it('loads current and future major events by default for the event editor lookup', async () => {

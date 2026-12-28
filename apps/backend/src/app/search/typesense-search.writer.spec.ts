@@ -105,6 +105,35 @@ describe('typesense writer helpers', () => {
     expect(client.document.delete).toHaveBeenCalled();
   });
 
+  it.each([
+    ['Name `templates` conflicts with an existing collection name.', true],
+    ['Name `other` conflicts with an existing collection name.', false],
+    ['Internal server error', false],
+  ])('handles Typesense 30.2 HTTP 500 during alias publication: %s', async (message, conflict) => {
+    const client = createClientMock();
+    const logger = { error: jest.fn() };
+    client.alias.retrieve.mockRejectedValueOnce({ httpStatus: 404 });
+    client.collection.retrieve.mockResolvedValue({
+      name: 'templates',
+      fields: [{ name: 'version', type: 'int32' }],
+    });
+    const error = Object.assign(new Error(`Request failed with HTTP code 500 | Server said: ${message}`), {
+      httpStatus: 500,
+    });
+    client.aliasesRoot.upsert.mockRejectedValueOnce(error);
+
+    await replaceTypesenseCollectionDocuments({
+      client: client.instance as never,
+      logger: logger as never,
+      schema: { name: 'templates', fields: [{ name: 'name', type: 'string' }] },
+      documents: [{ id: 'template-1', name: 'Modelo' }],
+    });
+
+    expect(client.documents.export).toHaveBeenCalledTimes(conflict ? 1 : 0);
+    expect(client.aliasesRoot.upsert).toHaveBeenCalledTimes(conflict ? 2 : 1);
+    expect(logger.error).toHaveBeenCalledTimes(conflict ? 0 : 1);
+  });
+
   it('does not swap the alias when a bulk import row fails', async () => {
     const client = createClientMock();
     const logger = { error: jest.fn() };

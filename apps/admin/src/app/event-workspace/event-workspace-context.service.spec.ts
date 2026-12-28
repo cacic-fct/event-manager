@@ -51,79 +51,37 @@ describe('event workspace routes', () => {
   it.each([
     [
       'event',
-      'e1',
       [
-        'settings',
-        'subscriptions',
-        'attendances',
-        'interests',
-        'draws',
-        'certificates',
-        'forms',
-        'tickets',
-        'publication',
-        'data-transfer',
-      ],
-    ],
-    ['group', 'g1', ['settings', 'overview', 'interests', 'certificates', 'publication', 'data-transfer']],
-    [
-      'major-event',
-      'm1',
-      [
-        'settings',
-        'overview',
-        'subscriptions',
-        'attendances',
-        'sports',
-        'interests',
-        'draws',
-        'certificates',
-        'forms',
-        'tickets',
-        'publication',
-        'data-transfer',
-      ],
-    ],
-  ] as const)('orders %s context operations by workflow', (kind, id, expectedOrder) => {
-    const operations = contextOperations({ kind, id });
-    expect(operations.map((operation) => operation.id)).toEqual(expectedOrder);
-    expect(new Set(operations.map((operation) => operation.id)).size).toBe(operations.length);
-  });
-
-  it.each([
-    [
-      'event',
-      'e1',
-      [
-        ['settings', 'subscriptions', 'attendances', 'interests', 'draws'],
-        ['certificates', 'forms'],
-        ['tickets', 'publication', 'data-transfer'],
+        ['Organização', ['settings', 'team', 'publication']],
+        ['Participação', ['subscriptions', 'interests', 'attendances', 'tickets']],
+        ['Comunicação', ['instructions', 'notices', 'materials']],
+        ['Atividades e documentos', ['forms', 'draws', 'certificates']],
+        ['Avançado', ['data-transfer']],
       ],
     ],
     [
       'group',
-      'g1',
       [
-        ['settings', 'overview', 'interests', 'certificates'],
-        ['publication', 'data-transfer'],
+        ['Organização', ['overview', 'settings', 'publication']],
+        ['Participação', ['interests']],
+        ['Atividades e documentos', ['certificates']],
+        ['Avançado', ['data-transfer']],
       ],
     ],
     [
       'major-event',
-      'm1',
       [
-        ['settings', 'overview', 'subscriptions', 'attendances', 'sports', 'interests', 'draws'],
-        ['certificates', 'forms'],
-        ['tickets', 'publication', 'data-transfer'],
+        ['Organização', ['overview', 'settings', 'publication']],
+        ['Participação', ['subscriptions', 'interests', 'attendances', 'tickets']],
+        ['Atividades e documentos', ['sports', 'forms', 'draws', 'certificates']],
+        ['Avançado', ['data-transfer']],
       ],
     ],
-  ] as const)('groups %s operations without singleton dividers', (kind, id, expectedGroups) => {
-    const operations = contextOperations({ kind, id });
+  ] as const)('orders and labels the %s menu by task', (kind, expected) => {
+    const operations = contextOperations({ kind, id: 'record' });
     const groups = contextOperationGroups(operations);
-
-    expect(groups.map((group) => group.map((operation) => operation.id))).toEqual(expectedGroups);
-    expect(groups.flat()).toEqual(operations);
-    expect(groups.every((group) => group.length > 1)).toBe(true);
+    expect(groups.map(({ label, items }) => [label, items.map((item) => item.id)])).toEqual(expected);
+    expect(groups.flatMap((group) => group.items)).toEqual(operations);
   });
 
   it('offers sports only from its owning major event', () => {
@@ -257,8 +215,8 @@ describe('EventWorkspaceContextService', () => {
       isSportsManaged: false,
     });
     expect(service.operations().map((operation) => operation.id)).toEqual([
-      'settings',
       'overview',
+      'settings',
       'interests',
       'certificates',
       'data-transfer',
@@ -276,17 +234,21 @@ describe('EventWorkspaceContextService', () => {
     await service.load({ kind: 'event', id: 'e1' });
     expect(service.operations().map((operation) => operation.id)).toEqual([
       'settings',
+      'team',
+      'publication',
       'subscriptions',
-      'attendances',
       'interests',
+      'attendances',
+      'instructions',
+      'notices',
+      'materials',
       'draws',
       'certificates',
-      'publication',
       'data-transfer',
     ]);
   });
 
-  it('omits empty operation categories and merges singleton groups after permission filtering', async () => {
+  it('omits empty operation categories and retains singleton groups after permission filtering', async () => {
     TestBed.overrideProvider(PermissionsService, {
       useValue: {
         has: () => true,
@@ -296,11 +258,13 @@ describe('EventWorkspaceContextService', () => {
     const service = TestBed.inject(EventWorkspaceContextService);
     await service.load({ kind: 'event', id: 'e1' });
 
-    expect(service.operations().map((operation) => operation.id)).toEqual(['settings', 'certificates']);
-    expect(service.operationGroups().map((group) => group.map((operation) => operation.id))).toEqual([
-      ['settings', 'certificates'],
+    const groups = service.operationGroups();
+    expect(groups.map((group) => group.label)).toEqual(['Organização', 'Comunicação', 'Atividades e documentos']);
+    expect(groups.map((group) => group.items.map((item) => item.id))).toEqual([
+      ['settings', 'team'],
+      ['instructions', 'notices', 'materials'],
+      ['certificates'],
     ]);
-    expect(service.operationGroups().every((group) => group.length > 1)).toBe(true);
   });
 
   it('uses the immediate group as the parent of a grouped event', async () => {

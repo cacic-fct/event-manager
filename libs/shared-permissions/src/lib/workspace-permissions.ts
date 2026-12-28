@@ -348,7 +348,7 @@ export const WORKSPACE_TAB_PERMISSIONS = [
   },
   {
     id: WorkspacePermissionTab.DataTransfer,
-    label: 'Dados JSON',
+    label: 'Importar e exportar',
     read: [Permission.DataTransfer.Export, Permission.DataTransfer.Import, Permission.DataTransfer.Undo],
     edit: [Permission.DataTransfer.Import],
     delete: [],

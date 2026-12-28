@@ -847,6 +847,18 @@ describe('KeycloakAuthService', () => {
     expect(service['userCache'].has(accessToken)).toBe(false);
   });
 
+  it('retries a gateway error once and still rejects inactive tokens', async () => {
+    const accessToken = jwt({ sub: 'user-1' });
+    mockedAxios.isAxiosError.mockReturnValue(true);
+    mockedAxios.post.mockRejectedValueOnce({ response: { status: 502 } }).mockResolvedValueOnce({
+      data: { active: false },
+    });
+
+    await expect(service.authenticateAccessToken(accessToken)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+    expect(service['userCache'].has(accessToken)).toBe(false);
+  });
+
   it('fails closed without caching a principal when introspection is unavailable', async () => {
     const accessToken = jwt({ sub: 'user-1' });
     mockedAxios.post.mockRejectedValueOnce(new Error('provider unavailable'));

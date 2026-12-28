@@ -28,7 +28,7 @@ export async function writeTransferFiles(outputDirectory, result) {
       ...result.report,
       files: files.map(({ name, resources, bytes }) => ({ name, resources, bytes })),
       instructions: [
-        'Import the numbered files in order using Dados JSON and review every preview before applying.',
+        'Import the numbered files in order using “Importar e exportar” and review every preview before applying.',
         'Participant names and identifiers are embedded in registrations and attendance. Review the prompts to create missing people, merge matching candidates, or skip their records.',
         'Creating people requires global Person.Read and Person.Create permissions; merging requires Person.Read and Person.Update. Resolve every person prompt before applying.',
         'Keep the source namespace unchanged across exports to retain stable catalog IDs.',

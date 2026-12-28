@@ -58,7 +58,7 @@ const permissionScopeExpectations = [
 const permissionResourceExpectations = [
   ['certificate', 'Certificado', 'workspace_premium'],
   ['certificate-config', 'Configuração de certificado', 'workspace_premium'],
-  ['data-transfer', 'Dados JSON', 'data_object'],
+  ['data-transfer', 'Importar e exportar', 'data_object'],
   ['event', 'Evento', 'event'],
   ['event-attendance', 'Presenças', 'fact_check'],
   ['event-attendance-collector', 'Coletor de presença', 'fact_check'],
@@ -492,7 +492,7 @@ describe('shared permissions contract', () => {
     const dataTransferTab = WORKSPACE_TAB_PERMISSIONS.find((tab) => tab.id === WorkspacePermissionTab.DataTransfer);
     expect(dataTransferTab).toEqual({
       id: WorkspacePermissionTab.DataTransfer,
-      label: 'Dados JSON',
+      label: 'Importar e exportar',
       read: [Permission.DataTransfer.Export, Permission.DataTransfer.Import, Permission.DataTransfer.Undo],
       edit: [Permission.DataTransfer.Import],
       delete: [],

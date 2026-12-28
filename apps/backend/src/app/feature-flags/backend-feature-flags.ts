@@ -69,7 +69,14 @@ export class BackendFeatureFlagService implements OnModuleInit, OnModuleDestroy 
         refreshInterval: 60,
         disableMetrics: true,
         customHeaders: { 'Accept-Encoding': 'identity' },
-        fetch: globalThis.fetch.bind(globalThis),
+        fetch: async (url: string, options: RequestInit) => {
+          const response = await fetch(url, options);
+          if (options?.method === 'GET' && [502, 503, 504].includes(response.status)) {
+            await response.body?.cancel();
+            return fetch(url, options);
+          }
+          return response;
+        },
         createAbortController: () => new AbortController(),
         storageProvider: new InMemoryStorageProvider(),
       });
@@ -116,5 +123,17 @@ export class BackendFeatureFlagService implements OnModuleInit, OnModuleDestroy 
 }
 
 function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (error && typeof error === 'object') {
+    if ('type' in error && error.type === 'HttpError' && 'code' in error && typeof error.code === 'number') {
+      return `HTTP ${error.code}`;
+    }
+    if ('error' in error && error.error instanceof Error) {
+      return error.error.message;
+    }
+    return 'Unknown Unleash error';
+  }
+  return String(error);
 }

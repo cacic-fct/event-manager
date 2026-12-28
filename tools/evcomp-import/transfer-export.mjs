@@ -896,7 +896,7 @@ function personReference(sourcePersonId, people, personMappings, cache, report, 
         code: 'person_creation_data_incomplete',
         sourceKind: 'person',
         sourceId: key,
-        message: 'Participant data needs review in Dados JSON before a missing person can be created.',
+        message: 'Participant data needs review in “Importar e exportar” before a missing person can be created.',
         reason: error,
       });
     }

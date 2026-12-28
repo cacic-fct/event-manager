@@ -19,6 +19,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   constructor() {
     const adapter = new PrismaPg({
       connectionString: process.env.DATABASE_URL,
+      // Concurrent Prisma operations in one transaction share a single pg connection.
+      pipeline: true,
       // Recycle busy pool connections so their PostgreSQL backends release retained heap memory.
       maxLifetimeSeconds: 300,
     });

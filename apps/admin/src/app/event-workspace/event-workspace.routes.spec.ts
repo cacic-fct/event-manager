@@ -22,6 +22,18 @@ function matchingRoute(path: string): Route | undefined {
 class RedirectDestination {}
 
 describe('canonical event workspace routes', () => {
+  it.each(['team', 'materials', 'instructions', 'notices'])('guards the event-only %s editor', (section) => {
+    const operation = contextOperations({ kind: 'event', id: 'e1' }).find((item) => item.id === section);
+    expect(operation?.permissionTab).toBe('events');
+    const path = `/event-workspace/event/e1/${section}`;
+    expect(operation?.path.join('/')).toBe(path);
+    const route = matchingRoute(path);
+    expect(route?.data).toMatchObject({ targetType: 'event', section });
+    expect(route?.canDeactivate?.length).toBeGreaterThan(0);
+    expect(route?.canMatch?.length).toBeGreaterThan(0);
+    expect(matchingRoute(`/event-workspace/group/g1/${section}`)).toBeUndefined();
+  });
+
   it.each(['event', 'group', 'major-event'] as const)('keeps the canonical %s entry and settings routes', (kind) => {
     const overview = `/event-workspace/${kind}/record-1`;
     const settings = `${overview}/settings`;

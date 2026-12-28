@@ -172,7 +172,7 @@ async function pointTypesenseAliasAtCollection(
   try {
     await client.aliases().upsert(aliasName, { collection_name: collectionName });
   } catch (error) {
-    if (!conflictingCollection || !isAliasCollectionNameConflict(error)) {
+    if (!conflictingCollection || !isAliasCollectionNameConflict(error, aliasName)) {
       throw error;
     }
 
@@ -331,9 +331,19 @@ function parseTypesenseImportFailures(result: string): ImportResponse[] {
     });
 }
 
-function isAliasCollectionNameConflict(error: unknown): boolean {
+function isAliasCollectionNameConflict(error: unknown, aliasName: string): boolean {
   const httpStatus = readHttpStatus(error);
-  return httpStatus === 400 || httpStatus === 409;
+  if (httpStatus === 400 || httpStatus === 409) {
+    return true;
+  }
+
+  // Typesense 30.2 reports this conflict as a server error. Never remove a
+  // direct collection on a generic 500.
+  return (
+    httpStatus === 500 &&
+    error instanceof Error &&
+    error.message.endsWith(`Name \`${aliasName}\` conflicts with an existing collection name.`)
+  );
 }
 
 function readHttpStatus(error: unknown): number | undefined {

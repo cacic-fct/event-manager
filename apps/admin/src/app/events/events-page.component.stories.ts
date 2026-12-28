@@ -1,4 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/angular';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { of } from 'rxjs';
+import type { EventEditorSection } from '../event-workspace/event-editor-sections';
+import { applicationConfig, type Meta, type StoryObj } from '@storybook/angular';
 import { expect, userEvent, within } from 'storybook/test';
 import { EventsPageComponent } from './events-page.component';
 import {
@@ -31,6 +34,30 @@ const meta: Meta<PageStoryArgs> = {
 export default meta;
 
 type Story = StoryObj<PageStoryArgs>;
+
+function eventSection(section: EventEditorSection): Story {
+  return {
+    decorators: [
+      applicationConfig({
+        providers: [
+          {
+            provide: ActivatedRoute,
+            useValue: {
+              paramMap: of(convertToParamMap({ targetId: 'event-story' })),
+              queryParamMap: of(convertToParamMap({})),
+              snapshot: { data: { targetType: 'event', section } },
+            },
+          },
+        ],
+      }),
+    ],
+  };
+}
+
+export const Team = eventSection('team');
+export const Notices = eventSection('notices');
+export const Materials = eventSection('materials');
+export const Instructions = eventSection('instructions');
 
 export const Playground: Story = {
   play: async ({ canvasElement }) => exercisePageStory(canvasElement),

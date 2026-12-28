@@ -30,7 +30,6 @@ type NoticePreview = NoticeDraft & { eventId: string; eventName: string; request
   template: `
     <section aria-labelledby="manual-notification-title">
       <h3 id="manual-notification-title">Enviar aviso sobre o evento</h3>
-      <p>Escolha quem precisa receber a atualização. Salvar orientações da equipe ou materiais não envia este aviso.</p>
       @if (preview(); as notice) {
         <section class="preview" aria-label="Conferir aviso">
           <h4>Aviso da organização: {{ notice.eventName }}</h4>
@@ -62,14 +61,7 @@ type NoticePreview = NoticeDraft & { eventId: string; eventName: string; request
               aria-describedby="notification-writing-hint"></textarea>
             <mat-hint align="end">{{ model().message.length }}/2.000</mat-hint>
           </mat-form-field>
-          <p id="notification-writing-hint">
-            Inclua o nome do evento, o que mudou, a data ou o horário e o que a pessoa precisa fazer. Prefira frases
-            curtas e revise os links antes de enviar.
-          </p>
-          <p>
-            Exemplo de estrutura: “Em {{ eventName() || 'nome do evento' }}, [o que mudou]. Em [data e horário], vá para
-            [local]. Confira [próximo passo].”
-          </p>
+          <p id="notification-writing-hint">Inclua o nome do evento, o que mudou e o próximo passo.</p>
           <div class="actions">
             <button
               mat-stroked-button
